@@ -1,5 +1,7 @@
 package cc.sbsj.polang.goodstrade.config;
 
+import cc.sbsj.polang.goodstrade.hook.economy.TradeCurrency;
+import cc.sbsj.polang.goodstrade.hook.economy.provider.TestModeEconomyProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Server;
@@ -15,6 +17,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -69,6 +72,28 @@ public class ViewConfigTest {
         meta.setLore(Arrays.asList("§a增加 %amount%", "§c减少 %amount%"));
         item.setItemMeta(meta);
         return item;
+    }
+
+    @Test public void paymentLineUsesEachCurrencyTemplateAndKeepsPlaceholderValuesLiteral() {
+        TradeCurrency points = new TradeCurrency("points", "playerpoints", "§c点券",
+                new TestModeEconomyProvider(), Collections.singletonList(BigDecimal.ONE));
+        TradeCurrency stars = new TradeCurrency("wish-star", "meoweco", "许愿星",
+                new TestModeEconomyProvider(), Collections.singletonList(BigDecimal.ONE));
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("currency-buttons.points.payment-line", "&b%currency% · &f%player% &e应付 %value%");
+        config.set("currency-buttons.wish-star.payment-line", "&d%player% 需支付：%amount%");
+        try {
+            ViewConfig.loadPaymentLines(config);
+            assertEquals("§b点券 · §f%value% §e应付 1", ViewConfig.renderPaymentLine(points, "§a%value%", BigDecimal.ONE));
+            assertEquals("§dPlayer 需支付：0 许愿星", ViewConfig.renderPaymentLine(stars, "Player", BigDecimal.ZERO));
+            config.set("currency-buttons.points.payment-line", " ");
+            config.set("currency-buttons.wish-star.payment-line", Collections.singletonList("&d%amount%"));
+            ViewConfig.loadPaymentLines(config);
+            assertNull(ViewConfig.renderPaymentLine(points, "Player", BigDecimal.ONE));
+            assertNull(ViewConfig.renderPaymentLine(stars, "Player", BigDecimal.ZERO));
+        } finally {
+            ViewConfig.loadPaymentLines(new YamlConfiguration());
+        }
     }
 
     @Test public void materialOnlyPreservesNameLoreAndAmount() {

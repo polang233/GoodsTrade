@@ -17,72 +17,77 @@ import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public class Events implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
-        if (event.getClickedInventory() == null ||
-                event.getClick() == ClickType.UNKNOWN ||
-                event.getClick() == ClickType.WINDOW_BORDER_RIGHT ||
-                event.getClick() == ClickType.WINDOW_BORDER_LEFT ||
-                event.getAction() == InventoryAction.UNKNOWN) {
-            return; // 忽略无效点击
+        if (!(event.getInventory().getHolder() instanceof Gui)) return;
+        if (!(event.getWhoClicked() instanceof Player)) {
+            event.setCancelled(true);
+            return;
         }
         Player player = (Player) event.getWhoClicked();
-
-        // 判断是不是这个插件的gui
-        if (event.getInventory().getHolder() == null) return;
-        if (!(event.getInventory().getHolder() instanceof Gui)) return;
-
-        TradeSession session = TradeManager.getSession(player);
-        if (session == null) return;
-        if (session.bothReady() && !View.readySlots.contains(event.getRawSlot())) {
+        TradeSession session = TradeManager.getSession(player, event.getInventory());
+        if (session == null) {
+            event.setCancelled(true);
+            return;
+        }
+        boolean outside = event.getClickedInventory() == null ||
+                event.getClick() == ClickType.WINDOW_BORDER_RIGHT ||
+                event.getClick() == ClickType.WINDOW_BORDER_LEFT;
+        int slot = event.getRawSlot();
+        boolean topInventory = !outside && slot >= 0 && slot < event.getInventory().getSize();
+        if (isBlockedTradeClick(event.getClick(), event.getAction(), topInventory || outside)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (outside) return;
+        if (session.bothReady() && !View.readySlots.contains(slot)) {
             player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-gui.confirm-in-progress"));
             event.setCancelled(true);
             return;
         }
-        //安全处理
-        switch (event.getClick()) {
-            //拦截shift快捷放入
-            case SHIFT_RIGHT:
-            case SHIFT_LEFT:
-                //拦截双击吸走容器物品操作
-            case DOUBLE_CLICK:
-                event.setCancelled(true);
-                return;
-        }
-        // 点击的是玩家自己背包
-        if (event.getClickedInventory() == event.getView().getBottomInventory()) {
-            //留着，总有用
-        } else {
-            event.setCancelled(true);
-            Gui gui = (Gui) event.getInventory().getHolder();
-            int slot = event.getRawSlot();
-            if (gui.buttons[slot] != null) {
-                gui.buttons[slot].onClick(event);
-            }
-            if (!event.isCancelled() && View.isTradeSlot(slot) && event.getAction() != InventoryAction.NOTHING) {
-                session.getView().onItemOfferChange(player);
-            }
-        }
+        if (!topInventory) return;
 
+        event.setCancelled(true);
+        Gui gui = (Gui) event.getInventory().getHolder();
+        if (gui.buttons[slot] != null) gui.buttons[slot].onClick(event);
+        if (!event.isCancelled() && View.isTradeSlot(slot) && event.getAction() != InventoryAction.NOTHING) {
+            session.getView().onItemOfferChange(player);
+        }
+    }
+
+    static boolean isBlockedTradeClick(ClickType click, InventoryAction action, boolean protectsSlot) {
+        if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT || click == ClickType.DOUBLE_CLICK
+                || click == ClickType.UNKNOWN || action == InventoryAction.COLLECT_TO_CURSOR
+                || action == InventoryAction.UNKNOWN || action == InventoryAction.MOVE_TO_OTHER_INVENTORY
+                || action == InventoryAction.DROP_ONE_CURSOR || action == InventoryAction.DROP_ALL_CURSOR) return true;
+        return protectsSlot && (click == ClickType.DROP || click == ClickType.CONTROL_DROP
+                || action == InventoryAction.DROP_ONE_SLOT || action == InventoryAction.DROP_ALL_SLOT);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (event.getInventory().getHolder() == null) return;
         if (!(event.getInventory().getHolder() instanceof Gui)) return;
+        if (!(event.getWhoClicked() instanceof Player)) {
+            event.setCancelled(true);
+            return;
+        }
         Player player = (Player) event.getWhoClicked();
-        TradeSession session = TradeManager.getSession(player);
-        if (session == null) return;
+        TradeSession session = TradeManager.getSession(player, event.getInventory());
+        if (session == null) {
+            event.setCancelled(true);
+            return;
+        }
         boolean sender = session.isPlayerSender(player);
-        int topSize = event.getView().getTopInventory().getSize();
+        int topSize = event.getInventory().getSize();
         boolean changesOffer = false;
         for (int rawSlot : event.getRawSlots()) {
             if (rawSlot >= topSize) continue;
@@ -111,36 +116,22 @@ public class Events implements Listener {
 
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
-        if (event.getInventory().getHolder() == null) return;
         if (!(event.getInventory().getHolder() instanceof Gui)) return;
+        if (!(event.getPlayer() instanceof Player) || ServerCompatibility.isPluginInventoryClose(event)) return;
         Player player = (Player) event.getPlayer();
-
-        // 交易已完成或已取消，物品已由调用方处理，直接返回
-        // 兼容层标记的插件主动关闭不能再次触发交易取消。
-        if (ServerCompatibility.isPluginInventoryClose(event)) {
-            return;
-        }
-
-        // 该玩家是否正在交易
-        if (!TradeManager.isTrade(player)) return;
-        TradeSession session = TradeManager.getSession(player);
-        if (session == null) return;
-
-        if (session.bothReady() && !session.isConfirmed()) {
-            // 倒计时中关闭 → 取消倒计时，取消交易，通知双方
-            session.getView().runnable.cancel();
-            TradeManager.cancelTrade(player);
-        } else if (session.isConfirmed()) {
-            // 交易已完成的边界情况
-            TradeManager.cancelTrade(session);
-        } else {
-            // 双方未确认但有一方提前结束
-            TradeManager.cancelTrade(player);
-        }
+        if (TradeManager.getSession(player, event.getInventory()) != null) TradeManager.cancelTrade(player);
     }
 
-    private static final Map<UUID, Long> interactCooldown = Collections.synchronizedMap(new ConcurrentHashMap<>());
-    private static final long INTERACT_DELAY = 1000; // 1秒内 内防止重复触发
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        interactCooldown.remove(player.getUniqueId());
+        TradeManager.cancelAllRequests(player);
+        TradeManager.abortTrade(player, "trade-status.cancelled-by-disconnect");
+    }
+
+    private final Map<UUID, Long> interactCooldown = new HashMap<>();
+    private static final long INTERACT_DELAY = TimeUnit.SECONDS.toNanos(1);
 
     // 1.12–1.21 仍会单独触发 PlayerInteractEntityEvent。
     // Paper 26.x 只再触发子类 PlayerInteractAtEntityEvent，父类监听收不到。
@@ -168,7 +159,7 @@ public class Events implements Listener {
         if (senderPlayer.getUniqueId().equals(targetPlayer.getUniqueId())) return;
 
         UUID playerId = senderPlayer.getUniqueId();
-        long currentTime = System.currentTimeMillis();
+        long currentTime = System.nanoTime();
         Long lastInteractTime = interactCooldown.get(playerId);
         if (lastInteractTime != null && currentTime - lastInteractTime < INTERACT_DELAY) {
             return;

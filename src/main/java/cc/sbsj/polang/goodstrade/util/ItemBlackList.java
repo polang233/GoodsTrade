@@ -1,20 +1,25 @@
 package cc.sbsj.polang.goodstrade.util;
 
-import cc.sbsj.polang.goodstrade.gui.view.View;
-import cc.sbsj.polang.goodstrade.trade.TradeManager;
-import cc.sbsj.polang.goodstrade.trade.TradeSession;
+import cc.sbsj.polang.goodstrade.GoodsTrade;
 import org.bukkit.configuration.Configuration;
-import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class ItemBlackList {
+    public enum Result { CLEAR, BLOCKED, UNREADABLE }
+
     private final boolean enabled;
     private final List<String> loreRules;
     private final List<String> nameRules;
     private final NbtBlackList nbtBlackList;
+    private Long lastReadWarning;
 
     private ItemBlackList(boolean enabled, List<String> loreRules, List<String> nameRules, NbtBlackList nbtBlackList) {
         this.enabled = enabled;
@@ -32,40 +37,45 @@ public class ItemBlackList {
         );
     }
 
-    public boolean contains(Player player, boolean senderSide) {
-        if (!enabled) return false;
-        TradeSession session = TradeManager.getSession(player);
-        if (session == null) return false;
-
-        List<Integer> slots = senderSide ? View.senderTradeSlots : View.targetTradeSlots;
-        return contains(slots, session);
-    }
-
-    private boolean contains(List<Integer> slots, TradeSession session) {
-        for (int slot : slots) {
-            ItemStack item = session.getView().gui.getInventory().getItem(slot);
-            if (!Utils.isItemStackNotEmpty(item)) continue;
-            if (isNameBlackList(item) || isLoreBlackList(item) || nbtBlackList.contains(item)) {
-                return true;
+    public Result check(Inventory inventory, List<Integer> slots) {
+        if (!enabled || (nameRules.isEmpty() && loreRules.isEmpty() && nbtBlackList.isEmpty())) return Result.CLEAR;
+        try {
+            for (int slot : slots) {
+                ItemStack item = inventory.getItem(slot);
+                if (Utils.isItemStackNotEmpty(item) && isBlocked(item)) return Result.BLOCKED;
             }
+            return Result.CLEAR;
+        } catch (RuntimeException | LinkageError exception) {
+            long now = System.nanoTime();
+            if (lastReadWarning == null || now - lastReadWarning >= TimeUnit.MINUTES.toNanos(1)) {
+                lastReadWarning = now;
+                Logger logger = GoodsTrade.instance == null ? Logger.getLogger("GoodsTrade") : GoodsTrade.instance.getLogger();
+                logger.log(Level.WARNING, "无法读取交易物品数据，已阻止确认或结算。", exception);
+            }
+            return Result.UNREADABLE;
         }
-        return false;
     }
 
-    private boolean isNameBlackList(ItemStack item) {
-        if (nameRules.isEmpty() || !item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return false;
-        String displayName = item.getItemMeta().getDisplayName();
+    private boolean isBlocked(ItemStack item) {
+        if (!nameRules.isEmpty() || !loreRules.isEmpty()) {
+            ItemMeta meta = item.getItemMeta();
+            if (meta != null && (isNameBlackList(meta) || isLoreBlackList(meta))) return true;
+        }
+        return nbtBlackList.contains(item);
+    }
+
+    private boolean isNameBlackList(ItemMeta meta) {
+        if (nameRules.isEmpty() || !meta.hasDisplayName()) return false;
+        String displayName = meta.getDisplayName();
         for (String rule : nameRules) {
-            if (displayName.contains(rule)) {
-                return true;
-            }
+            if (displayName.contains(rule)) return true;
         }
         return false;
     }
 
-    private boolean isLoreBlackList(ItemStack item) {
-        if (loreRules.isEmpty() || !item.hasItemMeta() || !item.getItemMeta().hasLore()) return false;
-        for (String lore : item.getItemMeta().getLore()) {
+    private boolean isLoreBlackList(ItemMeta meta) {
+        if (loreRules.isEmpty() || !meta.hasLore()) return false;
+        for (String lore : meta.getLore()) {
             for (String rule : loreRules) {
                 if (lore.contains(rule)) {
                     return true;

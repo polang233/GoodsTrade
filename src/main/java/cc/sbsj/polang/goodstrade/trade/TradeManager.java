@@ -3,17 +3,16 @@ package cc.sbsj.polang.goodstrade.trade;
 import cc.sbsj.polang.goodstrade.GoodsTrade;
 import cc.sbsj.polang.goodstrade.compat.ServerCompatibility;
 import cc.sbsj.polang.goodstrade.gui.view.TradeView;
-import cc.sbsj.polang.goodstrade.util.Utils;
 import cc.sbsj.polang.goodstrade.util.TradeSounds;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Inventory;
 
 import java.util.*;
 
 
 public class TradeManager {
     private static final Map<UUID, TradeSession> sessions = new HashMap<>();
-    public static final Map<UUID, List<TradeRequest>> pendingRequests = new HashMap<>();
+    static final PendingTradeRequests pendingRequests = new PendingTradeRequests();
     private static final RequestCooldown requestCooldown = new RequestCooldown();
 
 
@@ -38,6 +37,11 @@ public class TradeManager {
     //获取交易状态
     public static TradeSession getSession(Player player) {
         return sessions.get(player.getUniqueId());
+    }
+
+    public static TradeSession getSession(Player player, Inventory inventory) {
+        TradeSession session = getSession(player);
+        return session != null && session.getView().ownsInventory(inventory) ? session : null;
     }
 
     //删除双方交易状态
@@ -70,90 +74,35 @@ public class TradeManager {
         return sessions.containsKey(player.getUniqueId());
     }
 
-    //完整的取消交易
     public static void cancelTrade(Player player) {
-        TradeSession session = TradeManager.getSession(player);
-        if (session == null) return;
+        TradeSession session = getSession(player);
+        if (session == null || session.isConfirmed()) return;
+        TradeView view = session.getView();
+        removeSession(player);
+        view.stopCountdown();
+        view.backPlayerItems(player);
 
         if (session.isTestMode()) {
-            if (session.getView().runnable != null) {
-                try {
-                    session.getView().runnable.cancel();
-                } catch (IllegalStateException ignored) {
-                    // 倒计时尚未调度，或者已经停止。
-                }
-            }
-            session.getView().backPlayerItems(player);
             player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.test-cancelled"));
             TradeSounds.cancelled(player);
-            TradeManager.removeSession(player);
             return;
         }
 
-        Player sender = session.getSenderPlayer();
-        session.getView().backPlayerItems(sender);
-
-        Player target = session.getTargetPlayer();
-        session.getView().backPlayerItems(target);
-
-        if (session.isPlayerSender(player)) {
-            //发起者结束交易
-            player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-self"));
-            target.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-other"));
-            TradeSounds.cancelled(player);
-            TradeSounds.cancelled(target);
-            TradeManager.removeSession(player);
-            // 手动处理光标物品后清空，防止 Bukkit closeInventory 内部重复返还
-            returnCursorItem(target);
-            // 统一走兼容层：1.12 没有 closeInventory(Reason)。
-            ServerCompatibility.closeInventory(target);
-        } else {
-            //被发起者结束交易
-            player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-self"));
-            sender.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-other"));
-            TradeSounds.cancelled(player);
-            TradeSounds.cancelled(sender);
-            TradeManager.removeSession(player);
-            returnCursorItem(sender);
-            // 统一走兼容层：1.12 没有 closeInventory(Reason)。
-            ServerCompatibility.closeInventory(sender);
-        }
+        Player other = getOtherPlayer(player, session);
+        view.backPlayerItems(other);
+        player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-self"));
+        other.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-other"));
+        TradeSounds.cancelled(player);
+        TradeSounds.cancelled(other);
+        view.closeFor(other);
     }
 
-    //已经结束的取消交易
-    //只需要关闭被交易者
-    public static void cancelTrade(TradeSession session) {
-        if (session.isTestMode()) {
-            Player administrator = session.getSenderPlayer();
-            session.getView().backPlayerItems(administrator);
-            TradeManager.removeSession(administrator);
-            returnCursorItem(administrator);
-            ServerCompatibility.closeInventory(administrator);
-            return;
-        }
-        Player target = session.getTargetPlayer();
-        TradeManager.removeSession(target);
-        //必须先移除交易会话再关闭界面
-        returnCursorItem(target);
-        // 统一走兼容层：1.12 没有 closeInventory(Reason)。
-        ServerCompatibility.closeInventory(target);
-    }
-
-    /**
-     * 手动将光标物品放入玩家背包并清空光标，防止 closeInventory 内部重复返还
-     */
-    private static void returnCursorItem(Player player) {
-        ItemStack cursor = player.getOpenInventory().getCursor();
-        if (Utils.isItemStackNotEmpty(cursor)) {
-            Utils.addItems(player, cursor);
-        }
-        player.setItemOnCursor(null);
+    public static List<TradeRequest> getPendingRequests(Player target) {
+        return pendingRequests.receivedBy(target.getUniqueId());
     }
 
     public static boolean hasPendingRequest(Player sender, Player target) {
-        List<TradeRequest> requests = pendingRequests.get(target.getUniqueId());
-        return requests != null && requests.stream().anyMatch(request ->
-                request.isSameSender(sender) && !request.isExpired());
+        return pendingRequests.contains(sender.getUniqueId(), target.getUniqueId());
     }
 
     /**
@@ -161,7 +110,6 @@ public class TradeManager {
      * 否则在开启快捷发起时发出新请求。
      */
     public static void handleShiftClickTrade(Player clicker, Player clicked) {
-        cleanupExpiredRequests();
         if (GoodsTrade.config.isEnabledShiftClickAccept() && hasPendingRequest(clicked, clicker)) {
             acceptTrade(clicked, clicker);
             return;
@@ -284,42 +232,34 @@ public class TradeManager {
     }
 
     public static void checkActiveTrades() {
+        if (sessions.isEmpty()) return;
         for (TradeSession session : getAllSessions()) validateActiveTrade(session);
     }
 
     /** 由外部事件取消交易，同时关闭双方界面并停止倒计时。 */
     public static void abortTrade(Player player, String reasonKey) {
         TradeSession session = getSession(player);
-        if (session == null) return;
+        if (session == null || session.isConfirmed()) return;
         removeSession(player);
-        if (session.getView().runnable != null) {
-            try {
-                session.getView().runnable.cancel();
-            } catch (IllegalStateException ignored) {
-                // 倒计时尚未调度，或者已经停止。
-            }
-        }
+        TradeView view = session.getView();
+        view.stopCountdown();
+        String message = GoodsTrade.getPrefix() + GoodsTrade.lang.getString(reasonKey);
         Player sender = session.getSenderPlayer();
         Player target = session.getTargetPlayer();
-        session.getView().backPlayerItems(sender);
-        if (!session.isTestMode()) session.getView().backPlayerItems(target);
-        returnCursorItem(sender);
-        ServerCompatibility.closeInventory(sender);
-        sender.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString(reasonKey));
-        TradeSounds.cancelled(sender);
-        if (!session.isTestMode()) {
-            returnCursorItem(target);
-            ServerCompatibility.closeInventory(target);
-            target.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString(reasonKey));
-            TradeSounds.cancelled(target);
-        }
+        view.backPlayerItems(sender);
+        if (!session.isTestMode()) view.backPlayerItems(target);
+        closeAndNotify(view, sender, message);
+        if (!session.isTestMode()) closeAndNotify(view, target, message);
+    }
+
+    private static void closeAndNotify(TradeView view, Player player, String message) {
+        view.closeFor(player);
+        player.sendMessage(message);
+        TradeSounds.cancelled(player);
     }
 
     private static void addRequest(Player sender, Player target) {
-        UUID targetId = target.getUniqueId();
-        TradeRequest request = new TradeRequest(sender, target, GoodsTrade.config.getRequestExpiryMillis());
-
-        pendingRequests.computeIfAbsent(targetId, k -> new ArrayList<>()).add(request);
+        pendingRequests.add(new TradeRequest(sender, target, GoodsTrade.config.getRequestExpiryMillis()));
     }
 
     /**
@@ -327,18 +267,7 @@ public class TradeManager {
      */
     public static void cleanupExpiredRequests() {
         requestCooldown.cleanup();
-        Iterator<Map.Entry<UUID, List<TradeRequest>>> iterator = pendingRequests.entrySet().iterator();
-
-        while (iterator.hasNext()) {
-            Map.Entry<UUID, List<TradeRequest>> entry = iterator.next();
-            List<TradeRequest> requests = entry.getValue();
-
-            requests.removeIf(TradeRequest::isExpired);
-
-            if (requests.isEmpty()) {
-                iterator.remove();
-            }
-        }
+        pendingRequests.removeExpired();
     }
 
     /**
@@ -347,48 +276,14 @@ public class TradeManager {
     public static void stopAllTrades() {
         pendingRequests.clear();
         requestCooldown.clear();
-
-        // 复制一份避免并发修改异常
-        Set<TradeSession> sessionList = new HashSet<>(sessions.values());
-
-        for (TradeSession session : sessionList) {
+        for (TradeSession session : getAllSessions()) {
             try {
-                Player sender = session.getSenderPlayer();
-                Player target = session.getTargetPlayer();
-                if (session.getView().runnable != null) session.getView().runnable.cancel();
-
-                if (session.isTestMode()) {
-                    session.getView().backPlayerItems(sender);
-                    returnCursorItem(sender);
-                    ServerCompatibility.closeInventory(sender);
-                    sender.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-reload"));
-                    continue;
-                }
-
-                if (sender != null) {
-                    session.getView().backPlayerItems(sender);
-                    returnCursorItem(sender);
-                    // 统一走兼容层：1.12 没有 closeInventory(Reason)。
-                    ServerCompatibility.closeInventory(sender);
-                    sender.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-reload"));
-                }
-                if (target != null) {
-                    session.getView().backPlayerItems(target);
-                    returnCursorItem(target);
-                    // 统一走兼容层：1.12 没有 closeInventory(Reason)。
-                    ServerCompatibility.closeInventory(target);
-                    target.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.cancelled-by-reload"));
-                }
-            } catch (Exception e) {
-                GoodsTrade.instance.getLogger().warning("关闭交易时发生错误：" + e.getMessage());
+                abortTrade(session.getSenderPlayer(), "trade-status.cancelled-by-reload");
+            } catch (RuntimeException exception) {
+                GoodsTrade.instance.getLogger().log(java.util.logging.Level.WARNING, "关闭交易时发生错误", exception);
             }
         }
-
-        // 清空所有会话
         sessions.clear();
-
-        // 清空所有请求
-        pendingRequests.clear();
     }
 
     public static Collection<TradeSession> getAllSessions() {
@@ -400,17 +295,6 @@ public class TradeManager {
     }
 
     public static void cancelAllRequests(Player player) {
-        pendingRequests.remove(player.getUniqueId());
-
-        Iterator<Map.Entry<UUID, List<TradeRequest>>> iterator = pendingRequests.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<UUID, List<TradeRequest>> entry = iterator.next();
-            List<TradeRequest> requests = entry.getValue();
-            requests.removeIf(req -> req.isSameSender(player));
-
-            if (requests.isEmpty()) {
-                iterator.remove();
-            }
-        }
+        pendingRequests.removeAll(player.getUniqueId());
     }
 }

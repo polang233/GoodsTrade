@@ -1,7 +1,6 @@
 package cc.sbsj.polang.goodstrade.util;
 
 import de.tr7zw.changeme.nbtapi.NBT;
-import de.tr7zw.changeme.nbtapi.iface.ReadableItemNBT;
 import de.tr7zw.changeme.nbtapi.iface.ReadableNBT;
 import org.bukkit.inventory.ItemStack;
 
@@ -9,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Function;
 
 public class NbtBlackList {
     private static final List<Class<?>> VALUE_TYPES = Arrays.asList(
@@ -52,12 +50,8 @@ public class NbtBlackList {
     }
 
     public boolean contains(ItemStack item) {
-        if (isEmpty() || !Utils.isItemStackNotEmpty(item)) return false;
-        try {
-            return NBT.get(item, this::matches);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        if (isEmpty()) return false;
+        return NBT.get(item, this::matches);
     }
 
     private boolean matches(ReadableNBT nbt) {

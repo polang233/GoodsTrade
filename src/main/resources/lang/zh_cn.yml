@@ -51,6 +51,7 @@ trade-status:
   cancelled-by-distance: "&c双方距离超过交易范围，交易已取消，物品已返还。"
   world-disabled: "&c当前世界不允许交易，交易已停止。"
   cancelled-by-damage: "&c交易一方受到伤害，交易已取消，物品已返还。"
+  cancelled-by-disconnect: "&c交易一方已离开服务器，交易已取消，物品已返还。"
   money-rollback-failed: "&c交易取消，物品已返还；部分款项未能自动退回，请联系管理员核对。"
   opening: "&a正在打开交易界面……"
   success: "&a交易成功！"
@@ -71,7 +72,7 @@ test-trade:
 
 trade-gui:
   items-offer-changed: "&e%player% &7修改了交易物品，请检查后重新确认。"
-  currency-locked: "&c请双方取消确认后再切换币种。"
+  currency-side-locked: "&c请先取消自己这边的确认，再切换币种。"
   confirm: "&a已确认，等待对方确认。"
   unconfirm: "&c你已取消确认。"
   cancel-ready: "&c你已取消倒计时确认。"
@@ -80,6 +81,7 @@ trade-gui:
   self-operation: "&c你只能操作自己一侧的物品和按钮。"
   confirm-in-progress: "&e正在倒计时，点击下方按钮可取消确认。"
   blacklist-hit: "&c你放入了禁止交易的物品，请先取出。"
+  blacklist-check-failed: "&c无法读取交易物品数据，已停止交易操作。请联系管理员。"
   money-changed: "&a已调整为 &e%amount%&a。"
   money-offer-changed: "&e%player% &7修改了支付数量，请检查后重新确认。"
   money-insufficient: "&c%player% 无法支付 %amount%。"
@@ -90,8 +92,8 @@ trade-gui:
 
 # 默认交易界面按钮；View.yml 中的自定义值会覆盖这些内容
 trade-view:
-  currency-selected: "&b当前类型：%currency%"
-  currency-switch: "&e左键切换类型，已设置的数量会保留"
+  payment-player: "&b%player%"
+  currency-switch-hint: "&e左键此处切换可使用的货币类型。"
   unconfirmed-name: "&7当前未确认"
   click-confirm-lore:
     - ""
@@ -110,19 +112,17 @@ trade-view:
     - ""
     - "&e点击重新确认，双方确认后开始倒计时"
   divider-name: "&7交易说明"
-  divider-lore:
-    - ""
-    - "&a发起者放左侧，接收者放右侧"
-    - "&e放入物品后，点击下方按钮确认"
-    - "&e物品或数量改变后，需要重新确认"
-    - "&e双方确认后开始倒计时"
-    - "&7关闭界面可取消交易"
-  money-button-name: "&6调整数量：&e%amount%"
+  divider-guide:
+    - "&7发起者放左侧，接收者放右侧。核对报价后，双方确认开始倒计时。"
+    - "&7改动物品或金额后需重新确认，关闭界面可取消交易。"
+  money-button-currency-name: "&b当前货币：%currency%%switch%"
+  money-button-switch-suffix: " &7｜ &e点击分隔栏切换"
   money-button-lore:
     - ""
     - "&a左键: 增加 %amount%"
     - "&c右键: 减少 %amount%"
   payment: "&6%player% 需支付: &e%amount%"
+  payment-detail: "&6需支付：&e%amount%"
   test-mode: "&b测试模式：不扣除货币和等级，结束后返还物品"
 
 trade-toggle:

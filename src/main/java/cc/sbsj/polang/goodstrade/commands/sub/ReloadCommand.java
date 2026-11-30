@@ -26,7 +26,6 @@ public class ReloadCommand implements SubCommand {
         // 重载时保存并重新加载玩家数据
         GoodsTrade.playerDataManager.save();
         GoodsTrade.playerDataManager.load();
-        TradeManager.pendingRequests.clear();
         sender.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("reload.success"));
 
         return true;

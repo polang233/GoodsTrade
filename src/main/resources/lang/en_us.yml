@@ -51,6 +51,7 @@ trade-status:
   cancelled-by-distance: "&cTrade cancelled: players moved too far apart. Items returned."
   world-disabled: "&cTrading is not allowed in this world. Trading has been stopped."
   cancelled-by-damage: "&cA player took damage. Trade cancelled and items returned."
+  cancelled-by-disconnect: "&cA player disconnected. Trade cancelled and items returned."
   money-rollback-failed: "&cTrade cancelled and items returned. Some payments could not be refunded; contact an administrator."
   opening: "&aOpening the trade menu..."
   success: "&aTrade complete!"
@@ -71,7 +72,7 @@ test-trade:
 
 trade-gui:
   items-offer-changed: "&e%player% &7changed the items. Check the trade and confirm again."
-  currency-locked: "&cBoth players must unconfirm before switching currencies."
+  currency-side-locked: "&cCancel your confirmation before switching currencies."
   confirm: "&aOffer confirmed. Waiting for the other player..."
   unconfirm: "&cYou withdrew your confirmation."
   cancel-ready: "&cYou stopped the final confirmation countdown."
@@ -80,6 +81,7 @@ trade-gui:
   self-operation: "&cYou can only edit your own offer slots."
   confirm-in-progress: "&eThe trade is being confirmed. Use the cancel button if you need to stop it."
   blacklist-hit: "&cYour offer contains an item that cannot be traded."
+  blacklist-check-failed: "&cCould not read the trade item data. Contact an administrator."
   money-changed: "&aYour money offer is now &e%amount%&a."
   money-offer-changed: "&e%player% &7changed the money offer. Check the trade and confirm again."
   money-insufficient: "&c%player% cannot cover the required payment of %amount%."
@@ -90,8 +92,8 @@ trade-gui:
 
 # Default trade menu labels. Explicit values in View.yml take priority.
 trade-view:
-  currency-selected: "&bCurrent type: %currency%"
-  currency-switch: "&eLeft-click the center column to switch; existing offers are kept"
+  payment-player: "&b%player%"
+  currency-switch-hint: "&eLeft-click here to switch between available currencies."
   unconfirmed-name: "&7Not confirmed"
   click-confirm-lore:
     - ""
@@ -110,20 +112,17 @@ trade-view:
     - ""
     - "&eClick to start over; both players must confirm again"
   divider-name: "&7Trade guide"
-  divider-lore:
-    - ""
-    - "&aThe sender places items on the left"
-    - "&aThe receiver places items on the right"
-    - "&eAdd your offer, then use the buttons below"
-    - "&eChanging items or amounts requires confirmation again"
-    - "&eBoth players must confirm before the countdown starts"
-    - "&7Close the menu to cancel the trade"
-  money-button-name: "&6Adjust amount: &e%amount%"
+  divider-guide:
+    - "&7The sender uses the left side and the receiver uses the right. Both players confirm to start the countdown."
+    - "&7Changing an offer resets confirmation. Close the menu to cancel the trade."
+  money-button-currency-name: "&bCurrent currency: %currency%%switch%"
+  money-button-switch-suffix: " &7| &eClick the divider to switch"
   money-button-lore:
     - ""
     - "&aLeft click: add %amount%"
     - "&cRight click: subtract %amount%"
   payment: "&6%player% must pay: &e%amount%"
+  payment-detail: "&6Must pay: &e%amount%"
   test-mode: "&bTest mode: currency and levels stay unchanged; items are returned"
 
 trade-toggle:

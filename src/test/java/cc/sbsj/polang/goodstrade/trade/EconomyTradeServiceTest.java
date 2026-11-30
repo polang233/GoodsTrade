@@ -51,7 +51,8 @@ public class EconomyTradeServiceTest {
         TradeSession session = TradeSession.createTest(sender, "TestPlayer", null);
         assertTrue(session.isTestMode());
         assertTrue(session.getCurrencies().isEmpty());
-        assertNull(session.getCurrency());
+        assertNull(session.getCurrency(true));
+        assertNull(session.getCurrency(false));
         assertTrue(EconomyTradeService.checkBalances(session).isSuccess());
         assertTrue(EconomyTradeService.settle(session).isSuccess());
     }
@@ -61,7 +62,7 @@ public class EconomyTradeServiceTest {
         TradeSession session = session(first, second);
         session.setSenderMoney(new BigDecimal("15"));
         session.setTargetMoney(new BigDecimal("5"));
-        session.nextCurrency();
+        session.nextCurrency(false);
         session.setTargetMoney(new BigDecimal("20"));
         assertTrue(EconomyTradeService.settle(session).isSuccess());
         assertEquals(new BigDecimal("90"), first.balances.get(sender));
@@ -74,21 +75,28 @@ public class EconomyTradeServiceTest {
         Account first = new Account(), second = new Account();
         TradeSession session = session(first, second);
         session.setSenderMoney(BigDecimal.TEN);
-        session.nextCurrency();
+        session.nextCurrency(true);
         assertEquals(BigDecimal.ZERO, session.getSenderMoney());
+        assertSame(first, session.getCurrency(false).getProvider());
         session.setTargetMoney(BigDecimal.ONE);
+        session.nextCurrency(false);
+        session.setSenderMoney(new BigDecimal("4"));
+        assertEquals(BigDecimal.ONE, session.getOffer(session.getCurrencies().get(0), false));
+        assertEquals(new BigDecimal("4"), session.getOffer(session.getCurrency(false), true));
         GoodsTrade.currencies = Collections.emptyList();
-        session.nextCurrency();
+        session.nextCurrency(true);
         assertEquals(BigDecimal.TEN, session.getSenderMoney());
+        assertSame(second, session.getCurrency(false).getProvider());
         assertTrue(EconomyTradeService.settle(session).isSuccess());
-        assertEquals(new BigDecimal("90"), first.balances.get(sender));
+        assertEquals(new BigDecimal("91"), first.balances.get(sender));
+        assertEquals(new BigDecimal("96"), second.balances.get(sender));
     }
 
     @Test public void validatesAllCurrenciesBeforeAnyWithdrawal() {
         Account first = new Account(), second = new Account();
         TradeSession session = session(first, second);
         session.setSenderMoney(BigDecimal.TEN);
-        session.nextCurrency();
+        session.nextCurrency(true);
         session.setSenderMoney(new BigDecimal("101"));
         assertEquals(EconomyTradeService.Failure.INSUFFICIENT_BALANCE, EconomyTradeService.settle(session).getFailure());
         assertEquals(0, first.writes);
@@ -109,7 +117,7 @@ public class EconomyTradeServiceTest {
         Account first = new Account(), second = new Account();
         TradeSession session = session(first, second);
         session.setSenderMoney(BigDecimal.TEN);
-        session.nextCurrency();
+        session.nextCurrency(true);
         session.setSenderMoney(BigDecimal.TEN);
         second.rejectDeposit = target;
         assertEquals(EconomyTradeService.Failure.TRANSACTION_FAILED, EconomyTradeService.settle(session).getFailure());
@@ -123,7 +131,7 @@ public class EconomyTradeServiceTest {
         Account first = new Account(), second = new Account();
         TradeSession session = session(first, second);
         session.setSenderMoney(BigDecimal.TEN);
-        session.nextCurrency();
+        session.nextCurrency(true);
         session.setSenderMoney(BigDecimal.TEN);
         second.rejectDeposit = target;
         first.rejectWithdraw = target;
@@ -137,7 +145,7 @@ public class EconomyTradeServiceTest {
         ReceiptAccount second = new ReceiptAccount();
         TradeSession session = session(first, second);
         session.setSenderMoney(BigDecimal.TEN);
-        session.nextCurrency();
+        session.nextCurrency(false);
         session.setTargetMoney(BigDecimal.TEN);
         second.rejectDeposit = sender;
 
@@ -164,6 +172,19 @@ public class EconomyTradeServiceTest {
         assertTrue(account.refunds.isEmpty());
         assertEquals(new BigDecimal("90"), account.balances.get(sender));
         assertEquals(new BigDecimal("110"), account.balances.get(target));
+    }
+
+    @Test public void creditWithoutAnAcknowledgementRequiresReconciliation() {
+        Account account = new Account() {
+            @Override public EconomyTransactionResult deposit(Player player, BigDecimal amount) {
+                super.deposit(player, amount);
+                throw new IllegalStateException("provider response unavailable");
+            }
+        };
+        TradeSession session = session(account);
+        session.setSenderMoney(BigDecimal.TEN);
+        assertEquals(EconomyTradeService.Failure.ROLLBACK_FAILED, EconomyTradeService.settle(session).getFailure());
+        assertEquals(2, account.writes);
     }
 
     @Test public void testModeDoesNotReadOrWriteBalances() {
@@ -206,7 +227,7 @@ public class EconomyTradeServiceTest {
         GoodsTrade.currencies = Arrays.asList(levels, GoodsTrade.currencies.get(0));
         TradeSession session = new TradeSession(sender, target, null);
         session.setSenderMoney(BigDecimal.TEN);
-        session.nextCurrency();
+        session.nextCurrency(true);
         session.setSenderMoney(BigDecimal.TEN);
         account.rejectDeposit = target;
         assertEquals(EconomyTradeService.Failure.TRANSACTION_FAILED, EconomyTradeService.settle(session).getFailure());
@@ -256,11 +277,11 @@ public class EconomyTradeServiceTest {
         Player unrelated = player("unrelated");
         TradeManager.pendingRequests.clear();
         try {
-            TradeManager.pendingRequests.put(target.getUniqueId(), Collections.singletonList(new TradeRequest(sender, target, 30000)));
+            TradeManager.pendingRequests.add(new TradeRequest(sender, target, 30000));
             assertTrue(TradeManager.hasPendingRequest(sender, target));
             assertFalse(TradeManager.hasPendingRequest(unrelated, target));
             assertFalse(TradeManager.hasPendingRequest(target, sender));
-            TradeManager.pendingRequests.put(target.getUniqueId(), Collections.singletonList(new TradeRequest(sender, target, -1)));
+            TradeManager.pendingRequests.add(new TradeRequest(sender, target, -1));
             assertFalse(TradeManager.hasPendingRequest(sender, target));
         } finally {
             TradeManager.pendingRequests.clear();

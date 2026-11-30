@@ -134,6 +134,7 @@ Trade:
 - Balance checks run on every amount change, on confirmation, and immediately before settlement. Changing money resets any existing confirmation so both players must review again.
 - `Shift-Right-Click` enables sneak-right-click to send a request.
 - `Shift-Right-Click-Accept` lets the recipient sneak-right-click the requester to accept. The two options are independent.
+- The two settings control shortcuts. The `goodstrade.command.sendtrade` and `goodstrade.command.accept` permissions control their respective commands. Players can move offered items back into their inventory. The drop key applies only to their own inventory.
 - `Safe.Damage` cancels damage against players who are currently trading.
 - `Safe.Move` stops block-to-block movement while the trade menu is open.
 
@@ -192,9 +193,11 @@ The built-in `experience` provider trades whole Minecraft levels without another
 
 Each currency supports one to four positive `Amounts`, falling back to `Economy.Amounts` when omitted. PlayerPoints requires integers up to `2147483647`; ExcellentEconomy integer currencies reject fractions too. Configure each underlying account once, including accounts already exposed through Vault.
 
-Left-click the center divider to switch the currency being edited. Existing offers remain, and the divider lists payments for the current currency plus every nonzero offer. Both players must unconfirm before switching. Changes to any amount reset existing confirmations. Currencies are settled separately, without exchange rates or offsets between different currencies. Button appearance is configured in `View.yml`. Vault uses gold ingots, PlayerPoints uses emeralds, experience levels use experience bottles, and ExcellentEconomy uses sunflowers by default. These defaults also apply when older files omit the new sections.
+Left-click the center divider to switch the currency edited by the amount buttons on your side. Each side's buttons show its selected currency, and the divider groups nonzero payments under each player's name. Cancel your own confirmation before switching. Existing offers remain, and changes to any amount reset existing confirmations. Currencies are settled separately, without exchange rates or offsets between different currencies. Button appearance is configured in `View.yml`. Vault uses gold ingots, PlayerPoints uses emeralds, experience levels use experience bottles, and ExcellentEconomy uses sunflowers by default. These defaults also apply when older files omit the new sections.
 
 Use `currency-defaults.<Provider>` for provider defaults and `currency-buttons.<currency ID>.Money` for a specific currency. The ID matches the key under `Trade.Economy.Currencies`, such as `points` or `levels`. `Money-1` through `Money-4` override individual amount buttons.
+
+Set `currency-buttons.<currency ID>.payment-line` to a template for payments in that currency in the center divider. Use `%player%`, `%amount%` (amount with unit), `%value%` (number), `%currency%` (currency name), and `&` color codes. Omit it to use the default payment style from the language file.
 
 Each section supports `material`, `name`, `lore`, and `custom_model_data`. Later layers override only fields they specify: provider defaults → `button.Money` → `button.Money-1…4` → currency `Money` → currency `Money-1…4`. Existing global material settings still take priority over provider defaults; remove that field or use `@default@` to retain different materials per provider.
 
@@ -211,7 +214,7 @@ currency-buttons:
       material: diamond_block
 ```
 
-`%amount%` includes the amount and currency name; `%currency%` is the current name. Both sides update when switching types, and the center divider appends payment details after custom lore. Use `/gt reload` to apply configuration changes.
+`%amount%` includes the amount and currency name. `%currency%` is the name of the currency selected on that side. In amount button names, `%switch%` shows a hint when multiple currencies are available. The divider shows the players' payment details once a payment is due. Use `/gt reload` to apply configuration changes.
 
 All balances are checked before settlement. If a provider rejects payment, items are returned and completed payments are reversed in reverse order. Failed refunds are reported to both players and logged with the currency, player UUIDs, and amount. These operations are not a cross-plugin database transaction. Process crashes and providers that mutate balances before throwing may require manual reconciliation. `/gt reload` cancels active trades before replacing currency configuration.
 
@@ -227,7 +230,7 @@ Test mode leaves currency and levels unchanged. Items are returned when the test
 
 ## Item blacklist
 
-The blacklist checks the items a player placed in their offer when they confirm it.
+The blacklist checks offered items on confirmation and again before settlement. If an enabled NBT rule cannot inspect an item, the trade pauses or stops and the server logs the read failure.
 
 ```yaml
 Trade:

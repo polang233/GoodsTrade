@@ -28,8 +28,12 @@ public class TradeSession {
     private final Map<TradeCurrency, BigDecimal> senderOffers = new LinkedHashMap<>();
     @Getter(lombok.AccessLevel.NONE)
     private final Map<TradeCurrency, BigDecimal> targetOffers = new LinkedHashMap<>();
+    @Getter(lombok.AccessLevel.NONE)
     @Setter(lombok.AccessLevel.NONE)
-    private int currencyIndex;
+    private int senderCurrencyIndex;
+    @Getter(lombok.AccessLevel.NONE)
+    @Setter(lombok.AccessLevel.NONE)
+    private int targetCurrencyIndex;
     private boolean testMode;            // 管理员单人控制双方的测试交易
     private String targetDisplayName;
     private TradeView view;
@@ -58,22 +62,27 @@ public class TradeSession {
         return session;
     }
 
-    public TradeCurrency getCurrency() {
-        return currencies.isEmpty() ? null : currencies.get(currencyIndex);
+    public TradeCurrency getCurrency(boolean senderSide) {
+        return currencies.isEmpty() ? null : currencies.get(senderSide ? senderCurrencyIndex : targetCurrencyIndex);
     }
 
-    public void nextCurrency() {
-        if (!currencies.isEmpty()) currencyIndex = (currencyIndex + 1) % currencies.size();
+    public void nextCurrency(boolean senderSide) {
+        if (currencies.isEmpty()) return;
+        if (senderSide) senderCurrencyIndex = (senderCurrencyIndex + 1) % currencies.size();
+        else targetCurrencyIndex = (targetCurrencyIndex + 1) % currencies.size();
     }
 
     public BigDecimal getOffer(TradeCurrency currency, boolean sender) {
         return (sender ? senderOffers : targetOffers).getOrDefault(currency, BigDecimal.ZERO);
     }
 
-    public BigDecimal getSenderMoney() { return getOffer(getCurrency(), true); }
-    public BigDecimal getTargetMoney() { return getOffer(getCurrency(), false); }
-    public void setSenderMoney(BigDecimal amount) { senderOffers.put(getCurrency(), amount); }
-    public void setTargetMoney(BigDecimal amount) { targetOffers.put(getCurrency(), amount); }
+    public void setOffer(TradeCurrency currency, boolean senderSide, BigDecimal amount) {
+        (senderSide ? senderOffers : targetOffers).put(currency, amount);
+    }
+
+    public BigDecimal getSenderMoney() { return getOffer(getCurrency(true), true); }
+    public void setSenderMoney(BigDecimal amount) { setOffer(getCurrency(true), true, amount); }
+    public void setTargetMoney(BigDecimal amount) { setOffer(getCurrency(false), false, amount); }
 
     public boolean bothReady() {
         return senderReady && targetReady;

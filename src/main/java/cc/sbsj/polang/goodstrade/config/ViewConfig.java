@@ -3,6 +3,7 @@ package cc.sbsj.polang.goodstrade.config;
 import cc.sbsj.polang.goodstrade.GoodsTrade;
 import cc.sbsj.polang.goodstrade.hook.economy.TradeCurrency;
 import cc.sbsj.polang.goodstrade.gui.view.View;
+import cc.sbsj.polang.goodstrade.trade.EconomyTradeService;
 import com.cryptomorin.xseries.XMaterial;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -13,14 +14,21 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.io.File;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ViewConfig {
     private static final String VIEW_ITEMS_FILE = "View.yml";
+    private static final Map<String, String> paymentLines = new HashMap<>();
+    private static final Pattern PAYMENT_PLACEHOLDER = Pattern.compile("%(?:player|amount|value|currency)%");
 
     public static void load(GoodsTrade plugin) {
         View.resetDefaultItems();
@@ -31,6 +39,7 @@ public class ViewConfig {
         }
 
         YamlConfiguration viewItemsConfig = YamlConfiguration.loadConfiguration(viewItemsFile);
+        loadPaymentLines(viewItemsConfig);
         if (!viewItemsConfig.isConfigurationSection("button")) {
             plugin.getLogger().warning(VIEW_ITEMS_FILE + " 缺少 button 配置节点，界面物品将使用默认值。");
         }
@@ -66,6 +75,37 @@ public class ViewConfig {
                     baseMoneyButton.clone()
             ));
         }
+    }
+
+    static void loadPaymentLines(YamlConfiguration config) {
+        paymentLines.clear();
+        ConfigurationSection currencies = config.getConfigurationSection("currency-buttons");
+        if (currencies == null) return;
+        for (String id : currencies.getKeys(false)) {
+            Object template = currencies.get(id + ".payment-line");
+            if (template instanceof String && isConfigured((String) template)) {
+                paymentLines.put(id, color((String) template));
+            }
+        }
+    }
+
+    public static String renderPaymentLine(TradeCurrency currency, String player, BigDecimal amount) {
+        String template = paymentLines.get(currency.getId());
+        if (template == null) return null;
+
+        String currencyName = currency.getName().isEmpty() ? currency.getProvider().getName() : currency.getName();
+        Map<String, String> values = new HashMap<>();
+        values.put("%player%", ChatColor.stripColor(player));
+        values.put("%amount%", ChatColor.stripColor(EconomyTradeService.format(currency, amount)));
+        values.put("%value%", amount.stripTrailingZeros().toPlainString());
+        values.put("%currency%", ChatColor.stripColor(currencyName));
+
+        Matcher matcher = PAYMENT_PLACEHOLDER.matcher(template);
+        StringBuffer line = new StringBuffer();
+        while (matcher.find()) {
+            matcher.appendReplacement(line, Matcher.quoteReplacement(values.get(matcher.group())));
+        }
+        return matcher.appendTail(line).toString();
     }
 
     static ItemStack loadButtonItem(YamlConfiguration config, String key, ItemStack defaultItem) {

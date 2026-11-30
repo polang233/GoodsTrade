@@ -1,6 +1,7 @@
 package cc.sbsj.polang.goodstrade.gui.view;
 
 import cc.sbsj.polang.goodstrade.GoodsTrade;
+import cc.sbsj.polang.goodstrade.config.ViewConfig;
 import cc.sbsj.polang.goodstrade.compat.ServerCompatibility;
 import cc.sbsj.polang.goodstrade.gui.Gui;
 import cc.sbsj.polang.goodstrade.gui.GuiButton;
@@ -10,12 +11,15 @@ import cc.sbsj.polang.goodstrade.trade.EconomyTradeService;
 import cc.sbsj.polang.goodstrade.trade.MoneyTrade;
 import cc.sbsj.polang.goodstrade.hook.economy.TradeCurrency;
 import cc.sbsj.polang.goodstrade.util.Utils;
+import cc.sbsj.polang.goodstrade.util.ItemBlackList;
 import cc.sbsj.polang.goodstrade.util.TradeSounds;
 import com.cryptomorin.xseries.XSound;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -32,14 +36,14 @@ import java.util.List;
     ~=操作格
     #=背景物品
     @=中间提示物品
-    M=当前币种金额调整按钮
+    M=各自选中的币种金额调整按钮
     F=交易发起者的确认状态
     T=交易接受者的确认状态
 */
 public class TradeView extends View {
     TradeSession session;
-    public Gui gui;
-    public BukkitRunnable runnable;
+    private Gui gui;
+    private BukkitTask countdown;
     Player cancelledPlayer = null;  // 记录谁取消了等待状态
 
     public TradeView() {
@@ -132,8 +136,9 @@ public class TradeView extends View {
         changeButtons(targetReadyButton, 50, 51, 52);
         //添加中间提示按钮
         changeButtons(infoButton, 4, 13, 22, 31, 40);
-        if (session.getCurrency() != null) {
-            addMoneyButtons();
+        if (!session.getCurrencies().isEmpty()) {
+            addMoneyButtons(true);
+            addMoneyButtons(false);
             updateMoneyInfo();
         }
     }
@@ -143,7 +148,7 @@ public class TradeView extends View {
             Player player = (Player) event.getWhoClicked();
             if (session.canControlSide(player, true)) {
 
-                if (isBlackList(event, player, true)) return;
+                if (!checkItemOffer(player, true)) return;
                 if (!checkMoneyBeforeConfirm(player)) return;
                 session.setSenderReady(true);
                 changeButtons(senderReadyButtonYes, 48, 47, 46);
@@ -167,7 +172,7 @@ public class TradeView extends View {
         senderReadyButtonWait.setOnClick(event -> {
             Player player = (Player) event.getWhoClicked();
             if (session.canControlSide(player, true)) {
-                runnable.cancel();
+                stopCountdown();
                 //设置为对方取消
                 session.setTargetReady(false);
                 session.setSenderReady(false);
@@ -187,7 +192,7 @@ public class TradeView extends View {
             Player player = (Player) event.getWhoClicked();
             if (session.canControlSide(player, false)) {
 
-                if (isBlackList(event, player, false)) return;
+                if (!checkItemOffer(player, false)) return;
                 if (!checkMoneyBeforeConfirm(player)) return;
 
                 session.setTargetReady(true);
@@ -212,7 +217,7 @@ public class TradeView extends View {
         targetReadyButtonWait.setOnClick(event -> {
             Player player = (Player) event.getWhoClicked();
             if (session.canControlSide(player, false)) {
-                runnable.cancel();
+                stopCountdown();
                 //设置为对方取消
                 session.setSenderReady(false);
                 session.setTargetReady(false);
@@ -268,43 +273,41 @@ public class TradeView extends View {
         }
     }
 
-    private void addMoneyButtons() {
-        List<BigDecimal> amounts = session.getCurrency().getAmounts();
-        int[] senderSlots = {36, 37, 38, 39};
-        int[] targetSlots = {44, 43, 42, 41};
-        for (int slot : senderSlots) gui.addButton(slot, new GuiButton(View.backGround.clone()));
-        for (int slot : targetSlots) gui.addButton(slot, new GuiButton(View.backGround.clone()));
-        for (int index = 0; index < amounts.size(); index++) {
-            BigDecimal amount = amounts.get(index);
-            gui.addButton(senderSlots[index], createMoneyButton(amount, index, true));
-            gui.addButton(targetSlots[index], createMoneyButton(amount, index, false));
+    private void addMoneyButtons(boolean senderSide) {
+        TradeCurrency currency = session.getCurrency(senderSide);
+        List<BigDecimal> amounts = currency.getAmounts();
+        int[] slots = senderSide ? new int[]{36, 37, 38, 39} : new int[]{44, 43, 42, 41};
+        for (int index = 0; index < slots.length; index++) {
+            GuiButton button = index < amounts.size()
+                    ? createMoneyButton(currency, amounts.get(index), index, senderSide)
+                    : new GuiButton(View.backGround.clone());
+            gui.addButton(slots[index], button);
         }
     }
 
-    private GuiButton createMoneyButton(BigDecimal step, int index, boolean senderSide) {
-        List<ItemStack> items = View.currencyMoneyButtonItems.getOrDefault(session.getCurrency().getId(), View.moneyButtonItems);
+    private GuiButton createMoneyButton(TradeCurrency currency, BigDecimal step, int index, boolean senderSide) {
+        List<ItemStack> items = View.currencyMoneyButtonItems.getOrDefault(currency.getId(), View.moneyButtonItems);
         ItemStack item = items.get(index).clone();
-        replaceAmountPlaceholder(item, EconomyTradeService.format(session.getCurrency(), step));
+        replaceAmountPlaceholder(item, EconomyTradeService.format(currency, step), currencyName(currency));
         GuiButton button = new GuiButton(item);
-        button.setOnClick(event -> handleMoneyClick((Player) event.getWhoClicked(), step,
+        button.setOnClick(event -> handleMoneyClick((Player) event.getWhoClicked(), currency, step,
                 event.isLeftClick(), event.isRightClick(), senderSide));
         return button;
     }
 
-    private void handleMoneyClick(Player player, BigDecimal step,
+    private void handleMoneyClick(Player player, TradeCurrency currency, BigDecimal step,
                                   boolean leftClick, boolean rightClick, boolean senderSide) {
         if (!session.canControlSide(player, senderSide)) {
-            rejectMoneyChange(player, "trade-gui.self-operation");
+            rejectTradeChange(player, "trade-gui.self-operation");
             return;
         }
-        if (!leftClick && !rightClick) return;
-        if ((senderSide && session.isSenderReady())
-                || (!senderSide && session.isTargetReady())) {
-            rejectMoneyChange(player, "trade-gui.money-locked");
+        if ((!leftClick && !rightClick) || currency != session.getCurrency(senderSide)) return;
+        if (isSideReady(senderSide)) {
+            rejectTradeChange(player, "trade-gui.money-locked");
             return;
         }
 
-        BigDecimal current = senderSide ? session.getSenderMoney() : session.getTargetMoney();
+        BigDecimal current = session.getOffer(currency, senderSide);
         BigDecimal adjusted = MoneyTrade.adjust(
                 current,
                 step,
@@ -312,38 +315,34 @@ public class TradeView extends View {
                 GoodsTrade.config.isNegativeEconomyAllowed()
         );
         if (adjusted.compareTo(current) == 0) {
-            rejectMoneyChange(player, "trade-gui.money-minimum");
+            rejectTradeChange(player, "trade-gui.money-minimum");
             return;
         }
 
-        BigDecimal senderOffer = senderSide ? adjusted : session.getSenderMoney();
-        BigDecimal targetOffer = senderSide ? session.getTargetMoney() : adjusted;
+        BigDecimal senderOffer = senderSide ? adjusted : session.getOffer(currency, true);
+        BigDecimal targetOffer = senderSide ? session.getOffer(currency, false) : adjusted;
         if (session.isTestMode()) {
             MoneyTrade.PaymentPlan plan = MoneyTrade.calculate(senderOffer, targetOffer);
-            if (!plan.isFinite() || !session.getCurrency().getProvider().supports(plan.getSenderPayment())
-                    || !session.getCurrency().getProvider().supports(plan.getTargetPayment())) {
-                rejectMoneyChange(player, "trade-gui.money-invalid");
+            if (!plan.isFinite() || !currency.getProvider().supports(plan.getSenderPayment())
+                    || !currency.getProvider().supports(plan.getTargetPayment())) {
+                rejectTradeChange(player, "trade-gui.money-invalid");
                 return;
             }
         } else {
             EconomyTradeService.BalanceCheck check = EconomyTradeService.checkBalances(
-                    session.getCurrency(), session.getSenderPlayer(), session.getTargetPlayer(), senderOffer, targetOffer);
+                    currency, session.getSenderPlayer(), session.getTargetPlayer(), senderOffer, targetOffer);
             if (!check.isSuccess()) {
                 sendMoneyCheckFailure(player, check);
                 return;
             }
         }
 
-        if (senderSide) {
-            session.setSenderMoney(adjusted);
-        } else {
-            session.setTargetMoney(adjusted);
-        }
+        session.setOffer(currency, senderSide, adjusted);
         resetConfirmationsAfterOfferChange(player, senderSide, "trade-gui.money-offer-changed");
         updateMoneyInfo();
         String changed = GoodsTrade.lang.replacePlaceholders(
                 GoodsTrade.lang.getString("trade-gui.money-changed"),
-                "%amount%", EconomyTradeService.format(session.getCurrency(), adjusted)
+                "%amount%", EconomyTradeService.format(currency, adjusted)
         );
         player.sendMessage(GoodsTrade.getPrefix() + changed);
         player.playSound(player.getLocation(), XSound.BLOCK_NOTE_BLOCK_PLING.get(), 1.0f, 1.2f);
@@ -355,14 +354,7 @@ public class TradeView extends View {
 
     private void resetConfirmationsAfterOfferChange(Player changer, boolean senderSide, String messageKey) {
         if (!session.isSenderReady() && !session.isTargetReady() && cancelledPlayer == null) return;
-        if (runnable != null) {
-            try {
-                runnable.cancel();
-            } catch (IllegalStateException ignored) {
-                // 倒计时已创建但尚未调度，或者已经停止。
-            }
-            runnable = null;
-        }
+        stopCountdown();
         session.setSenderReady(false);
         session.setTargetReady(false);
         session.setConfirmed(false);
@@ -377,6 +369,20 @@ public class TradeView extends View {
         Player other = session.isTestMode() ? changer : TradeManager.getOtherPlayer(changer, session);
         other.sendMessage(GoodsTrade.getPrefix() + message);
         TradeSounds.denied(other);
+    }
+
+    private boolean checkItemOffer(Player player, boolean senderSide) {
+        String reason = itemOfferFailure(senderSide);
+        if (reason == null) return true;
+        rejectTradeChange(player, reason);
+        return false;
+    }
+
+    private String itemOfferFailure(boolean senderSide) {
+        ItemBlackList.Result result = GoodsTrade.config.getItemBlackList().check(gui.getInventory(),
+                senderSide ? View.senderTradeSlots : View.targetTradeSlots);
+        if (result == ItemBlackList.Result.UNREADABLE) return "trade-gui.blacklist-check-failed";
+        return result == ItemBlackList.Result.BLOCKED ? "trade-gui.blacklist-hit" : null;
     }
 
     private boolean checkMoneyBeforeConfirm(Player player) {
@@ -397,16 +403,16 @@ public class TradeView extends View {
             );
             player.sendMessage(GoodsTrade.getPrefix() + message);
         } else if (check.getFailure() == EconomyTradeService.Failure.INVALID_AMOUNT) {
-            rejectMoneyChange(player, "trade-gui.money-invalid");
+            rejectTradeChange(player, "trade-gui.money-invalid");
             return;
         } else {
-            rejectMoneyChange(player, "trade-gui.money-unavailable");
+            rejectTradeChange(player, "trade-gui.money-unavailable");
             return;
         }
         TradeSounds.denied(player);
     }
 
-    private void rejectMoneyChange(Player player, String path) {
+    private void rejectTradeChange(Player player, String path) {
         player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString(path));
         TradeSounds.denied(player);
     }
@@ -415,82 +421,115 @@ public class TradeView extends View {
         ItemStack item = View.infoItem.clone();
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return;
-        List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
-        lore.add("");
-        if (session.isTestMode()) {
-            lore.add(GoodsTrade.lang.getString("trade-view.test-mode"));
-        }
-        lore.add(GoodsTrade.lang.getString("trade-view.currency-selected").replace("%currency%", currencyName()));
-        if (session.getCurrencies().size() > 1) lore.add(GoodsTrade.lang.getString("trade-view.currency-switch"));
+        String senderName = session.getSenderDisplayName();
+        String targetName = session.getTargetDisplayName();
+        List<String> senderPayments = new ArrayList<>();
+        List<String> targetPayments = new ArrayList<>();
         for (TradeCurrency currency : session.getCurrencies()) {
             MoneyTrade.PaymentPlan plan = MoneyTrade.calculate(session.getOffer(currency, true), session.getOffer(currency, false));
-            if (currency != session.getCurrency() && plan.getSenderPayment().signum() == 0
-                    && plan.getTargetPayment().signum() == 0) continue;
-            lore.add(paymentLine("trade-view.payment", session.getSenderDisplayName(), currency, plan.getSenderPayment()));
-            lore.add(paymentLine("trade-view.payment", session.getTargetDisplayName(), currency, plan.getTargetPayment()));
+            if (plan.getSenderPayment().signum() > 0) {
+                senderPayments.add(paymentLine(senderName, currency, plan.getSenderPayment()));
+            }
+            if (plan.getTargetPayment().signum() > 0) {
+                targetPayments.add(paymentLine(targetName, currency, plan.getTargetPayment()));
+            }
+        }
+        boolean hasPayments = !senderPayments.isEmpty() || !targetPayments.isEmpty();
+        String switchHint = currencySwitchHint();
+        List<String> lore = new ArrayList<>();
+        if (!switchHint.isEmpty()) lore.add(switchHint);
+        if (session.isTestMode()) lore.add(GoodsTrade.lang.getString("trade-view.test-mode"));
+        if (meta.hasLore()) {
+            if (!lore.isEmpty()) lore.add("");
+            lore.addAll(meta.getLore());
+        }
+        if (hasPayments) {
+            if (!lore.isEmpty()) lore.add("");
+            lore.add(paymentPlayerLine(senderName));
+            lore.addAll(senderPayments);
+            lore.add(paymentPlayerLine(targetName));
+            lore.addAll(targetPayments);
         }
         meta.setLore(lore);
         item.setItemMeta(meta);
         infoButton.buttonItemStack = item;
         infoButton.setOnClick(event -> {
-            if (!event.isLeftClick() || session.getCurrencies().size() < 2) return;
+            if (session.getCurrencies().size() < 2) return;
+            if (!event.isLeftClick()) return;
             Player player = (Player) event.getWhoClicked();
-            if (!session.canControlSide(player, true) && !session.canControlSide(player, false)) return;
-            if (session.isSenderReady() || session.isTargetReady()) {
-                rejectMoneyChange(player, "trade-gui.currency-locked");
+            boolean senderSide = session.isPlayerSender(player);
+            if (!session.canControlSide(player, senderSide)) return;
+            if (isSideReady(senderSide)) {
+                rejectTradeChange(player, "trade-gui.currency-side-locked");
                 return;
             }
-            session.nextCurrency();
-            addMoneyButtons();
+            session.nextCurrency(senderSide);
+            addMoneyButtons(senderSide);
             updateMoneyInfo();
         });
         changeButtons(infoButton, 4, 13, 22, 31, 40);
     }
 
-    private String paymentLine(String path, String playerName, TradeCurrency currency, BigDecimal amount) {
+    private boolean isSideReady(boolean senderSide) {
+        return senderSide ? session.isSenderReady() : session.isTargetReady();
+    }
+
+    private String paymentPlayerLine(String playerName) {
+        return GoodsTrade.lang.getString("trade-view.payment-player").replace("%player%", playerName);
+    }
+
+    private String paymentLine(String playerName, TradeCurrency currency, BigDecimal amount) {
+        String customLine = ViewConfig.renderPaymentLine(currency, playerName, amount);
+        if (customLine != null) return customLine;
+        String template = GoodsTrade.lang.getString("trade-view.payment");
+        if ("§6%player% 需支付: §e%amount%".equals(template) || "§6%player% must pay: §e%amount%".equals(template)) {
+            template = GoodsTrade.lang.getString("trade-view.payment-detail");
+        }
         return GoodsTrade.lang.replacePlaceholders(
-                GoodsTrade.lang.getString(path),
+                template,
                 "%player%", playerName,
                 "%amount%", EconomyTradeService.format(currency, amount)
         );
     }
 
-    private String currencyName() {
-        TradeCurrency currency = session.getCurrency();
+    private String currencyName(TradeCurrency currency) {
         return currency.getName().isEmpty() ? currency.getProvider().getName() : currency.getName();
     }
 
-    private void replaceAmountPlaceholder(ItemStack item, String amount) {
+    private String currencySwitchHint() {
+        if (session.getCurrencies().size() < 2) return "";
+        return GoodsTrade.lang.getString("trade-view.currency-switch-hint");
+    }
+
+    private void replaceAmountPlaceholder(ItemStack item, String amount, String currencyName) {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return;
         if (meta.hasDisplayName()) {
-            meta.setDisplayName(meta.getDisplayName().replace("%amount%", amount).replace("%currency%", currencyName()));
+            String switchSuffix = session.getCurrencies().size() > 1
+                    ? GoodsTrade.lang.getString("trade-view.money-button-switch-suffix") : "";
+            meta.setDisplayName(meta.getDisplayName().replace("%amount%", amount)
+                    .replace("%currency%", currencyName).replace("%switch%", switchSuffix));
         }
+        List<String> lore = new ArrayList<>();
         if (meta.hasLore()) {
-            List<String> lore = new ArrayList<>();
             for (String line : meta.getLore()) {
-                lore.add(line.replace("%amount%", amount).replace("%currency%", currencyName()));
+                lore.add(line.replace("%amount%", amount).replace("%currency%", currencyName));
             }
-            meta.setLore(lore);
         }
+        if (!lore.isEmpty()) meta.setLore(lore);
         item.setItemMeta(meta);
     }
 
     public void prepareTrade(TradeSession session) {
         //等待五秒，进行倒计时，将两边的界面改为等待按钮
-        runnable = new BukkitRunnable() {
+        countdown = new BukkitRunnable() {
             int count = GoodsTrade.config.getWaitTime();
 
             @Override
             public void run() {
                 if (count == 0) {
-                    // 防止交易已被取消后仍然执行
-                    if (!TradeManager.isTrade(session.getSenderPlayer()) || !session.bothReady()) {
-                        cancel();
-                        return;
-                    }
-                    executeTrade(session);
-                    cancel();
+                    stopCountdown();
+                    if (session.bothReady()) executeTrade(session);
                 } else {
                     //等待
                     session.setConfirmed(false);
@@ -509,8 +548,13 @@ public class TradeView extends View {
                 }
             }
 
-        };
-        runnable.runTaskTimer(GoodsTrade.instance, 1L, 20L);
+        }.runTaskTimer(GoodsTrade.instance, 1L, 20L);
+    }
+
+    public void stopCountdown() {
+        if (countdown == null) return;
+        countdown.cancel();
+        countdown = null;
     }
 
     public void executeTrade(TradeSession session) {
@@ -520,6 +564,13 @@ public class TradeView extends View {
 
         if (session.isTestMode()) {
             completeTestTrade(sender);
+            return;
+        }
+
+        String itemFailure = itemOfferFailure(true);
+        if (itemFailure == null) itemFailure = itemOfferFailure(false);
+        if (itemFailure != null) {
+            TradeManager.abortTrade(sender, itemFailure);
             return;
         }
 
@@ -552,12 +603,8 @@ public class TradeView extends View {
         TradeManager.removeSession(sender);
 
         // 手动处理光标物品后清空光标，防止 Bukkit closeInventory 内部自动返还导致重复
-        returnCursorItem(sender);
-        // 统一走兼容层：1.12 没有 closeInventory(Reason)。
-        ServerCompatibility.closeInventory(sender);
-        returnCursorItem(receiver);
-        // 统一走兼容层：1.12 没有 closeInventory(Reason)。
-        ServerCompatibility.closeInventory(receiver);
+        closeFor(sender);
+        closeFor(receiver);
     }
 
     private void completeTestTrade(Player administrator) {
@@ -568,8 +615,7 @@ public class TradeView extends View {
         administrator.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-status.test-success"));
         administrator.playSound(administrator.getLocation(), XSound.ENTITY_PLAYER_LEVELUP.get(), 1.0f, 1.5f);
         TradeManager.removeSession(administrator);
-        returnCursorItem(administrator);
-        ServerCompatibility.closeInventory(administrator);
+        closeFor(administrator);
     }
 
     private void abortFailedMoneyTrade(EconomyTradeService.Failure failure) {
@@ -591,83 +637,42 @@ public class TradeView extends View {
         TradeSounds.cancelled(sender);
         TradeSounds.cancelled(target);
         TradeManager.removeSession(sender);
-        returnCursorItem(sender);
-        ServerCompatibility.closeInventory(sender);
-        returnCursorItem(target);
-        ServerCompatibility.closeInventory(target);
+        closeFor(sender);
+        closeFor(target);
     }
 
     /**
      * 手动将光标物品放入玩家背包并清空光标，防止 closeInventory 内部重复返还
      */
-    private void returnCursorItem(Player player) {
-        ItemStack cursor = player.getOpenInventory().getCursor();
+    public void closeFor(Player player) {
+        if (gui == null || !gui.getInventory().getViewers().contains(player)) return;
+        ItemStack cursor = player.getItemOnCursor();
         if (Utils.isItemStackNotEmpty(cursor)) {
             Utils.addItems(player, cursor);
         }
         player.setItemOnCursor(null);
+        ServerCompatibility.closeInventory(player);
     }
 
-    //给玩家Gui上的物品
+    public boolean ownsInventory(Inventory inventory) {
+        return gui != null && inventory.getHolder() == gui;
+    }
+
     public void addPlayerTradeItems(Player player) {
-        List<ItemStack> itemsList = new ArrayList<>();
-        if (session.isPlayerSender(player)) {
-            for (int slot : View.targetTradeSlots) {
-                ItemStack item = gui.getInventory().getItem(slot);
-                if (Utils.isItemStackNotEmpty(item)) {
-                    itemsList.add(item);
-                    gui.getInventory().setItem(slot, air);
-                }
-            }
-        } else {
-            for (int slot : View.senderTradeSlots) {
-                ItemStack item = gui.getInventory().getItem(slot);
-                if (Utils.isItemStackNotEmpty(item)) {
-                    itemsList.add(item);
-                    gui.getInventory().setItem(slot, air);
-                }
-            }
-        }
-        //如果不为空就放到他背包
-        if (!itemsList.isEmpty()) {
-            Utils.addItems(player, itemsList.toArray(new ItemStack[0]));
-        }
+        List<ItemStack> items = new ArrayList<>();
+        collectTradeItems(items, session.isPlayerSender(player) ? View.targetTradeSlots : View.senderTradeSlots);
+        if (!items.isEmpty()) Utils.addItems(player, items.toArray(new ItemStack[0]));
     }
 
-    //返还交易界面内玩家物品
     public void backPlayerItems(Player player) {
-        List<ItemStack> itemsList = new ArrayList<>();
+        List<ItemStack> items = new ArrayList<>();
         if (session.isTestMode()) {
-            collectTradeItems(itemsList, View.senderTradeSlots);
-            collectTradeItems(itemsList, View.targetTradeSlots);
-            if (!itemsList.isEmpty()) {
-                Utils.addItems(player, itemsList.toArray(new ItemStack[0]));
-            }
-            return;
-        }
-        if (session.isPlayerSender(player)) {
-            for (int slot : View.senderTradeSlots) {
-                ItemStack item = gui.getInventory().getItem(slot);
-                if (Utils.isItemStackNotEmpty(item)) {
-                    itemsList.add(item);
-                    //防止异常，清掉物品
-                    gui.getInventory().setItem(slot, air);
-                }
-            }
+            collectTradeItems(items, View.senderTradeSlots);
+            collectTradeItems(items, View.targetTradeSlots);
         } else {
-            for (int slot : View.targetTradeSlots) {
-                ItemStack item = gui.getInventory().getItem(slot);
-                if (Utils.isItemStackNotEmpty(item)) {
-                    itemsList.add(item);
-                    //防止异常，清掉物品
-                    gui.getInventory().setItem(slot, air);
-                }
-            }
+            collectTradeItems(items, session.isPlayerSender(player) ? View.senderTradeSlots : View.targetTradeSlots);
         }
-
-        if (!itemsList.isEmpty()) {
-            Utils.addItems(player, itemsList.toArray(new ItemStack[0]));
-        }
+        if (!items.isEmpty()) Utils.addItems(player, items.toArray(new ItemStack[0]));
     }
 
     private void collectTradeItems(List<ItemStack> itemsList, List<Integer> slots) {

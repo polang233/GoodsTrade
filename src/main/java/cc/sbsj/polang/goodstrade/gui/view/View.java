@@ -2,11 +2,8 @@ package cc.sbsj.polang.goodstrade.gui.view;
 
 import cc.sbsj.polang.goodstrade.GoodsTrade;
 import cc.sbsj.polang.goodstrade.gui.GuiButton;
-import cc.sbsj.polang.goodstrade.util.TradeSounds;
 import com.cryptomorin.xseries.XMaterial;
 import org.bukkit.Material;
-import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
@@ -182,12 +179,9 @@ public class View {
     public static void defaultItemInfo() {
         ItemMeta meta = infoItem.getItemMeta();
         meta.setDisplayName(text("trade-view.divider-name", "§7交易说明"));
-        List<String> lore = lines("trade-view.divider-lore", Arrays.asList("",
-                "§a发起者放左侧，接收者放右侧",
-                "§e放入物品后，点击下方按钮确认",
-                "§e物品或数量改变后，需要重新确认",
-                "§e双方确认后开始倒计时",
-                "§7关闭界面可取消交易"
+        List<String> lore = lines("trade-view.divider-guide", Arrays.asList(
+                "§7发起者放左侧，接收者放右侧。核对报价后，双方确认开始倒计时。",
+                "§7改动物品或金额后需重新确认，关闭界面可取消交易。"
         ));
         meta.setLore(lore);
         infoItem.setItemMeta(meta);
@@ -196,7 +190,7 @@ public class View {
     public static void defaultMoneyButtons() {
         for (ItemStack item : moneyButtonItems) {
             ItemMeta meta = item.getItemMeta();
-            meta.setDisplayName(text("trade-view.money-button-name", "§6调整数量： §e%amount%"));
+            meta.setDisplayName(text("trade-view.money-button-currency-name", "§b当前货币：%currency%%switch%"));
             meta.setLore(lines("trade-view.money-button-lore", Arrays.asList(
                     "",
                     "§a左键: 增加 %amount%",
@@ -216,13 +210,4 @@ public class View {
         return configured.isEmpty() ? fallback : configured;
     }
 
-    public boolean isBlackList(InventoryClickEvent event, Player player, boolean senderSide) {
-        if (GoodsTrade.config.getItemBlackList().contains(player, senderSide)) {
-            player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-gui.blacklist-hit"));
-            TradeSounds.denied(player);
-            event.setCancelled(true);
-            return true;
-        }
-        return false;
-    }
 }

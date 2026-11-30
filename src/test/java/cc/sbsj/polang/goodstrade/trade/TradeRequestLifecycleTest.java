@@ -23,8 +23,7 @@ public class TradeRequestLifecycleTest {
                 });
     }
     private void request(Player sender, Player target) {
-        TradeManager.pendingRequests.computeIfAbsent(target.getUniqueId(), key -> new java.util.ArrayList<>())
-                .add(new TradeRequest(sender, target, 30000));
+        TradeManager.pendingRequests.add(new TradeRequest(sender, target, 30000));
     }
     @After public void reset() {
         for (Player p : new Player[]{a, b, c, d}) TradeManager.removeSession(p);
@@ -34,8 +33,7 @@ public class TradeRequestLifecycleTest {
         request(a, b);
         assertTrue(TradeManager.hasPendingRequest(a, b));
         assertFalse(TradeManager.hasPendingRequest(b, a));
-        TradeManager.pendingRequests.computeIfAbsent(d.getUniqueId(), key -> new java.util.ArrayList<>())
-                .add(new TradeRequest(c, d, 1, 0));
+        TradeManager.pendingRequests.add(new TradeRequest(c, d, 1, 0));
         assertFalse(TradeManager.hasPendingRequest(c, d));
     }
 
@@ -88,5 +86,20 @@ public class TradeRequestLifecycleTest {
         request(a, b);
         TradeManager.stopAllTrades();
         assertFalse(TradeManager.hasPendingRequest(a, b));
+    }
+
+    @Test public void expiryAndDisconnectKeepBothRequestIndexesConsistent() {
+        TradeManager.pendingRequests.add(new TradeRequest(a, b, 1, 0));
+        request(a, c);
+        request(b, c);
+        request(d, a);
+        TradeManager.cleanupExpiredRequests();
+        request(a, b);
+        assertEquals(1, TradeManager.getPendingRequests(b).size());
+        TradeManager.cancelAllRequests(a);
+        assertTrue(TradeManager.getPendingRequests(a).isEmpty());
+        assertTrue(TradeManager.getPendingRequests(b).isEmpty());
+        assertTrue(TradeManager.hasPendingRequest(b, c));
+        assertEquals(1, TradeManager.getPendingRequests(c).size());
     }
 }

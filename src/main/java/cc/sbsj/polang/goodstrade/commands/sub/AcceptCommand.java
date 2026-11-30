@@ -28,12 +28,11 @@ public class AcceptCommand implements SubCommand {
             sender.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("command.player-only"));
             return false;
         }
-        TradeManager.cleanupExpiredRequests();
         if (args.length == 0) {
             Player player = (Player) sender;
 
-            List<TradeRequest> requests = TradeManager.pendingRequests.get(player.getUniqueId());
-            if (requests == null || requests.isEmpty()) {
+            List<TradeRequest> requests = TradeManager.getPendingRequests(player);
+            if (requests.isEmpty()) {
                 player.sendMessage(GoodsTrade.getPrefix() + GoodsTrade.lang.getString("trade-request.no-pending"));
                 return false;
             }

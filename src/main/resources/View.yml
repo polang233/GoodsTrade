@@ -7,7 +7,7 @@ button:
      lore:                              # 不写会使用默认描述
        - "&7"                           # 背景物品的说明文字
      custom_model_data: 0               # 资源包自定义模型数据，不写或 0 表示不设置
-  # 中间隔离板/提示物品；自定义 Lore 后仍会追加当前类型、切换提示和双方支付内容。
+  # 中间分隔栏；默认或此处自定义的 Lore 会保留，多币种时追加切换提示，有付款时另加双方明细。
   "@":
 # 取消注释后可自定义样式
 #    material: iron_bars
@@ -30,6 +30,7 @@ button:
 
   # 所有币种的通用样式。这里显式设置的字段会覆盖下方的 currency-defaults。
   # 金额调整按钮的通用样式，%amount% 包含金额和币种名，%currency% 是当前币种名称。
+  # 名称中的 %switch% 在多币种交易时显示切换提示。
   # 也可以通过 Money-1、Money-2、Money-3、Money-4 分别覆盖每档按钮。
   # 只填写 material 时保留默认名称和 Lore；分档按钮省略的字段继承 Money。
   # lore: [] 可清空基础 Lore。中央栏的动态交易内容仍会追加显示。
@@ -70,6 +71,8 @@ currency-buttons: {}
 # 示例：把下面内容写在 currency-buttons 下，替换上面的空配置。
 # currency-buttons:
 #   tokens:
+#     payment-line: "&b%player% 需支付：%amount%" # 中央栏双方付款行，省略时使用语言文件。
+#     # %player% 玩家名，%amount% 带单位的金额，%value% 纯数字，%currency% 币种名。
 #     Money:
 #       material: diamond
 #       name: "&b%currency% &7| &e%amount%"

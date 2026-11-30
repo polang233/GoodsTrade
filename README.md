@@ -133,9 +133,11 @@ Trade:
 
 `Shift-Right-Click` 蹲下右键玩家发起请求。`Shift-Right-Click-Accept` 收到请求后，蹲下右键发起者即可接受。两个开关独立。
 
+快捷入口由这两个开关控制，`goodstrade.command.sendtrade` 和 `goodstrade.command.accept` 控制对应命令。交易栏里的物品可以取回背包，丢弃键只作用于玩家自己的背包。
+
 ### 货币与经验等级交易
 
-支持 Vault、PlayerPoints、ExcellentEconomy、MeowEco 和原版经验等级，同一笔交易可含多种货币。左键金额按钮增加、右键减少；左键中央分隔板切换币种（需先取消确认）。各币种按双方支付差额分别结算，不换算、不互抵。改价会重置确认。
+支持 Vault、PlayerPoints、ExcellentEconomy、MeowEco 和原版经验等级，同一笔交易可含多种货币。左键中央分隔板切换自己这侧的币种，左键自己这侧的金额按钮增加、右键减少。已确认的玩家需先取消自己的确认。两侧金额按钮显示各自当前币种，中央说明按玩家列出非零付款。各币种按双方支付差额分别结算，不换算、不互抵。改价会重置确认。
 
 ```yaml
 Trade:
@@ -184,6 +186,7 @@ currency-defaults:
     material: paper
 currency-buttons:
   tokens:
+    payment-line: "&b%player% 需支付：%amount%"
     Money:
       material: diamond
       name: "&b%currency% &7| &e%amount%"
@@ -191,7 +194,9 @@ currency-buttons:
       material: diamond_block
 ```
 
-名称和 Lore 中 `%amount%` 是带单位的数量，`%currency%` 是当前类型名称。改金额时校验当前币种，确认和结算时校验全部币种。结算失败返还物品并尝试退款；经济插件拒绝退款时双方会收到提示，后台记录币种、UUID 和金额。这不是跨插件数据库事务，异常时需对照经济插件流水核对。
+名称和 Lore 中 `%amount%` 是带单位的数量，`%currency%` 是当前类型名称。金额按钮名称中的 `%switch%` 在有多个币种时显示切换提示。改金额时校验当前币种，确认和结算时校验全部币种。结算失败返还物品并尝试退款；经济插件拒绝退款时双方会收到提示，后台记录币种、UUID 和金额。这不是跨插件数据库事务，异常时需对照经济插件流水核对。
+
+`currency-buttons.<币种ID>.payment-line` 自定义中央交易说明里该币种的付款行。可用 `%player%`（玩家名）、`%amount%`（带单位的金额）、`%value%`（纯数字）和 `%currency%`（币种名），颜色由模板中的 `&` 色码决定。省略时使用语言文件的默认付款样式。
 
 适配 [PlayerPoints UUID API](https://github.com/Rosewood-Development/PlayerPoints/blob/master/src/main/java/org/black_ixx/playerpoints/PlayerPointsAPI.java) 和 [ExcellentEconomy 同步 API](https://github.com/nulli0n/ExcellentEconomy/blob/master/src/main/java/su/nightexpress/excellenteconomy/api/ExcellentEconomyAPI.java)；不支持旧 CoinsEngine。插件保持 Java 8 编译目标。上线前建议用两名玩家走一遍混合报价、改价、余额不足和关闭界面。
 
