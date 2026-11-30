@@ -169,7 +169,7 @@ Trade:
 - `Economy.Enable` 总开关，默认关闭；关闭后隐藏金额按钮，只交易物品。测试模式使用同一套可用币种。
 - `Currencies` 的键是 GoodsTrade 内的币种 ID。`Provider` 支持 `vault`、`playerpoints`、`excellenteconomy`、`meoweco`、`experience`。`Name` 是玩家看到的名称，可用 `&` 颜色。旧配置没有 `Currencies` 时继续用 Vault 和原有 `Amounts`。
 - ExcellentEconomy 和 MeowEco 的 `Currency` 填各自插件中已有的币种 ID。`experience` 用原版等级、只接受整数（例如支付 5 级后 30 级变为 25 级，经验条进度不变）。
-- MeowEco 专用适配需要 26.11.0+，每个币种单独配置一项。启用后，指向 MeowEco 的 Vault 条目会被跳过。扣款遵守赠金转账限制，失败按原凭据退款。
+- MeowEco 每个币种单独配置一项，启用后会跳过指向 MeowEco 的 Vault 条目。Paper 1.20.1 可搭配 MeowEco 26.7.4，按可用余额普通存取款，回滚时原路入账。MeowEco 26.11.0+ 使用赠金转账限制和原凭据退款，26.11.0 需要 Paper 26.1–26.3 与 Java 25。
 - 每个币种可配 1–4 档正数 `Amounts`，省略则继承 `Economy.Amounts`。PlayerPoints 和整数币种不接受小数。
 - 缺少插件、币种不存在或 API 不兼容时跳过该项；所有币种都不可用时仍可交易物品。同一底层账户不要配两次。
 - 随包配置的 `Allow-Negative` 为 `true`，负数报价表示要求对方支付同一币种。设为 `false` 后，报价最低为 `0`。

@@ -2,6 +2,7 @@ package cc.sbsj.polang.goodstrade.hook.economy.provider;
 
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginDescriptionFile;
 import org.junit.Test;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
@@ -22,11 +23,16 @@ public class EconomyAdaptersTest {
     public interface ApiPlugin extends Plugin { Object getAPI(); }
 
     private Plugin plugin(Object api, boolean enabled) {
+        return plugin(api, enabled, "26.11.0");
+    }
+
+    private Plugin plugin(Object api, boolean enabled, String version) {
         return (Plugin) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{ApiPlugin.class}, (p, m, a) -> {
             switch (m.getName()) {
                 case "getAPI": return api;
                 case "isEnabled": return enabled;
                 case "getName": return "TestEconomy";
+                case "getDescription": return new PluginDescriptionFile("TestEconomy", version, "test.TestEconomy");
                 default: throw new UnsupportedOperationException(m.getName());
             }
         });
@@ -124,6 +130,32 @@ public class EconomyAdaptersTest {
         assertTrue(provider.debit(player, BigDecimal.TEN, "unknown").isOutcomeUnknown());
     }
 
+    @Test public void meowEco2674UsesAvailableBalancesAndOrdinaryRefundsPerCurrency() throws Exception {
+        LegacyMeowEcoApi api = new LegacyMeowEcoApi();
+        Plugin plugin = plugin(api, true, "26.7.4");
+        MeowEcoEconomyProvider coins = new MeowEcoEconomyProvider(plugin, api, "coins");
+        MeowEcoEconomyProvider gems = new MeowEcoEconomyProvider(plugin, api, "gems");
+        BigDecimal amount = BigDecimal.TEN;
+
+        assertTrue(coins.supports(new BigDecimal("0.5")));
+        assertFalse(gems.supports(new BigDecimal("0.5")));
+        assertFalse(coins.has(player, amount));
+        assertFalse(coins.debit(player, amount, "blocked").isSuccess());
+        assertTrue(gems.has(player, amount));
+        assertTrue(gems.debit(player, amount, "payment").isSuccess());
+        assertEquals(40, api.getAvailableBalance(id, "gems"), 0);
+        assertTrue(gems.refund(player, amount, "payment").isSuccess());
+        assertEquals(50, api.getAvailableBalance(id, "gems"), 0);
+        assertEquals(5, api.getAvailableBalance(id, "coins"), 0);
+        assertEquals(id, api.lastPlayer);
+    }
+
+    @Test(expected = NoSuchMethodException.class)
+    public void meowEcoNewVersionWithMissingReceiptApiDoesNotFallBack() throws Exception {
+        LegacyMeowEcoApi api = new LegacyMeowEcoApi();
+        new MeowEcoEconomyProvider(plugin(api, true), api, "coins");
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void meowEcoUnknownCurrencyCannotHook() throws Exception {
         MeowEcoApi api = new MeowEcoApi();
@@ -164,6 +196,31 @@ public class EconomyAdaptersTest {
         private final int decimals;
         MeowEcoCurrency(int decimals) { this.decimals = decimals; }
         public int getDecimalPlaces() { return decimals; }
+    }
+
+    public static class LegacyMeowEcoApi {
+        private final Map<String, Double> balances = new HashMap<>();
+        private UUID lastPlayer;
+
+        LegacyMeowEcoApi() {
+            balances.put("coins", 5.0);
+            balances.put("gems", 50.0);
+        }
+
+        public MeowEcoCurrency getCurrency(String id) { return new MeowEcoCurrency(id.equals("coins") ? 2 : 0); }
+
+        public double getAvailableBalance(UUID player, String id) { return balances.get(id); }
+
+        public boolean withdraw(UUID player, String id, double amount) {
+            if (getAvailableBalance(player, id) < amount) return false;
+            return deposit(player, id, -amount);
+        }
+
+        public boolean deposit(UUID player, String id, double amount) {
+            lastPlayer = player;
+            balances.put(id, getAvailableBalance(player, id) + amount);
+            return true;
+        }
     }
 
     public static class MeowEcoApi {

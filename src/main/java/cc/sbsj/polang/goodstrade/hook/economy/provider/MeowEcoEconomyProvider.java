@@ -9,18 +9,18 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** MeowEco 26.11.0 起提供的玩家交易与退款接口。 */
+/** 按币种接入 MeowEco，支持 26.7.4 的普通存取款和新版交易凭据。 */
 public final class MeowEcoEconomyProvider extends ReflectiveEconomyProvider {
     private static final double MAX_SAFE_BALANCE = 0x1.fffffffffffffp52;
 
     private final String currencyId;
     private final Method getCurrency;
     private final Method getDecimalPlaces;
-    private final Method getTransferableBalance;
+    private final Method getSpendableBalance;
     private final Method debitWithReceipt;
     private final Method refundReceipt;
     private final Method getReceiptState;
-    private final Method withdrawForPlayerTrade;
+    private final Method withdraw;
     private final Method deposit;
 
     public MeowEcoEconomyProvider(Plugin plugin, String currencyId) throws ReflectiveOperationException {
@@ -33,14 +33,24 @@ public final class MeowEcoEconomyProvider extends ReflectiveEconomyProvider {
         Class<?> type = api.getClass();
         getCurrency = type.getMethod("getCurrency", String.class);
         getDecimalPlaces = getCurrency.getReturnType().getMethod("getDecimalPlaces");
-        getTransferableBalance = type.getMethod("getTransferableBalance", UUID.class, String.class);
-        debitWithReceipt = type.getMethod("debitWithReceipt", UUID.class, String.class, double.class,
-                String.class, boolean.class);
-        refundReceipt = type.getMethod("refundReceipt", UUID.class, String.class, String.class);
-        getReceiptState = type.getMethod("getReceiptState", UUID.class, String.class, String.class);
-        withdrawForPlayerTrade = type.getMethod("withdrawForPlayerTrade", UUID.class, String.class, double.class);
+        debitWithReceipt = findReceiptDebit(type);
+        boolean legacy = debitWithReceipt == null;
+        getSpendableBalance = type.getMethod(legacy ? "getAvailableBalance" : "getTransferableBalance", UUID.class, String.class);
+        withdraw = type.getMethod(legacy ? "withdraw" : "withdrawForPlayerTrade", UUID.class, String.class, double.class);
+        refundReceipt = legacy ? null : type.getMethod("refundReceipt", UUID.class, String.class, String.class);
+        getReceiptState = legacy ? null : type.getMethod("getReceiptState", UUID.class, String.class, String.class);
         deposit = type.getMethod("deposit", UUID.class, String.class, double.class);
         if (currency() == null) throw new IllegalArgumentException("不存在币种: " + currencyId);
+    }
+
+    private Method findReceiptDebit(Class<?> type) throws NoSuchMethodException {
+        try {
+            return type.getMethod("debitWithReceipt", UUID.class, String.class, double.class, String.class, boolean.class);
+        } catch (NoSuchMethodException exception) {
+            // 只兼容已核对的旧接口，避免新版接口不完整时绕过赠金限制。
+            if ("26.7.4".equals(plugin.getDescription().getVersion())) return null;
+            throw exception;
+        }
     }
 
     private static Object loadApi(Plugin plugin) throws ReflectiveOperationException {
@@ -66,17 +76,19 @@ public final class MeowEcoEconomyProvider extends ReflectiveEconomyProvider {
     }
 
     @Override public boolean has(Player player, BigDecimal amount) {
-        double transferable = ((Number) invoke(getTransferableBalance, api, player.getUniqueId(), currencyId)).doubleValue();
-        return transferable >= amount.doubleValue();
+        double available = ((Number) invoke(getSpendableBalance, api, player.getUniqueId(), currencyId)).doubleValue();
+        return available >= amount.doubleValue();
     }
 
     @Override public EconomyTransactionResult debit(Player player, BigDecimal amount, String reference) {
+        if (debitWithReceipt == null) return withdraw(player, amount);
         UUID id = player.getUniqueId();
         return receiptResult(id, reference, "DEBITED",
                 () -> invoke(debitWithReceipt, api, id, currencyId, amount.doubleValue(), reference, true));
     }
 
     @Override public EconomyTransactionResult refund(Player player, BigDecimal amount, String reference) {
+        if (refundReceipt == null) return deposit(player, amount);
         UUID id = player.getUniqueId();
         return receiptResult(id, reference, "REFUNDED", () -> invoke(refundReceipt, api, id, currencyId, reference));
     }
@@ -102,14 +114,18 @@ public final class MeowEcoEconomyProvider extends ReflectiveEconomyProvider {
     }
 
     @Override public EconomyTransactionResult withdraw(Player player, BigDecimal amount) {
-        return result(invoke(withdrawForPlayerTrade, api, player.getUniqueId(), currencyId, amount.doubleValue()));
+        return writeBalance(withdraw, player, amount);
     }
 
     @Override public EconomyTransactionResult deposit(Player player, BigDecimal amount) {
+        return writeBalance(deposit, player, amount);
+    }
+
+    private EconomyTransactionResult writeBalance(Method operation, Player player, BigDecimal amount) {
         try {
-            return result(invoke(deposit, api, player.getUniqueId(), currencyId, amount.doubleValue()));
+            return result(invoke(operation, api, player.getUniqueId(), currencyId, amount.doubleValue()));
         } catch (RuntimeException | LinkageError exception) {
-            // 入账没有凭据。状态不明时贸然退款可能产生重复资金。
+            // 普通存取款没有凭据，调用异常时交由结算层报告待核对。
             return EconomyTransactionResult.unknown(exception.toString());
         }
     }

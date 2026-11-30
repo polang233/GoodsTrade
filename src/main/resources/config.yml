@@ -66,7 +66,7 @@ Trade:
         Amounts: [1, 10, 100, 1000]
       meoweco-coins:
         Enable: false
-        # MeowEco 26.11.0+，每个币种配一项。
+        # MeowEco 26.7.4 或 26.11.0+，每个币种配一项。
         Provider: meoweco
         Currency: coins
         Name: "喵币"

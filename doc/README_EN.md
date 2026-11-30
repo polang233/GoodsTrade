@@ -186,7 +186,7 @@ Trade:
 
 The shipped configuration disables the economy master switch. Once enabled, its default currency entry is Vault. Disabled or unavailable currencies have no buttons, including in test mode. Older files without `Currencies` retain their Vault provider and existing button amounts. Each entry has a unique local ID, a provider, and a display `Name`. ExcellentEconomy also requires the ID of an existing currency in `Currency`; duplicate the entry to add more currencies. Missing plugins or incompatible APIs disable only the affected entry.
 
-For MeowEco 26.11.0+, add one `Provider: meoweco` entry per `Currency` ID. Enabling it skips Vault entries backed by MeowEco. Payments honor starting fund restrictions and use the original receipt for refunds.
+Add one `Provider: meoweco` entry per `Currency` ID. Enabling it skips Vault entries backed by MeowEco. MeowEco 26.7.4 on Paper 1.20.1 uses available balances, ordinary deposits and withdrawals, and a deposit to refund the original payer. MeowEco 26.11.0+ uses starting fund restrictions and receipt refunds. MeowEco 26.11.0 requires Paper 26.1–26.3 and Java 25.
 
 The built-in `experience` provider trades whole Minecraft levels without another plugin. A payment of 5 levels changes level 30 to 25 and preserves the experience bar progress.
 
