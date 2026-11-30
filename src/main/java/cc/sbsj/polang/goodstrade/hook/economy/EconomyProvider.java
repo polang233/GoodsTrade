@@ -18,6 +18,14 @@ public interface EconomyProvider {
 
     EconomyTransactionResult deposit(Player player, BigDecimal amount);
 
+    default EconomyTransactionResult debit(Player player, BigDecimal amount, String reference) {
+        return withdraw(player, amount);
+    }
+
+    default EconomyTransactionResult refund(Player player, BigDecimal amount, String reference) {
+        return deposit(player, amount);
+    }
+
     String format(BigDecimal amount);
 
     String getName();

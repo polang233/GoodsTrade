@@ -19,7 +19,7 @@ GoodsTrade is a lightweight, inventory-based trading plugin for Minecraft server
 - **Two-player confirmation:** the trade only completes after both players approve their offers.
 - **Final countdown:** either side can stop the confirmation before the exchange is committed.
 - **Locked offers:** confirmed players cannot quietly swap items at the last moment.
-- **Multiple currencies:** Vault, PlayerPoints, ExcellentEconomy, and Minecraft experience level offers can be combined in one trade. Changes reset existing confirmations.
+- **Multiple currencies:** Vault, PlayerPoints, ExcellentEconomy, MeowEco, and Minecraft experience level offers can be combined in one trade. Changes reset existing confirmations.
 - **Safe returns:** cancelling or closing the menu returns offered items; overflow is dropped at the player's location instead of disappearing.
 - **Quick requests:** players can use a command or sneak-right-click another player; the recipient can sneak-right-click back to accept.
 - **Trade preferences:** each player can disable incoming requests when they want some peace and quiet.
@@ -35,7 +35,7 @@ GoodsTrade is a lightweight, inventory-based trading plugin for Minecraft server
 - Bukkit, Spigot, or Paper
 - Java 8 or newer
 - [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) is optional
-- Money trading optionally uses a [Vault](https://www.spigotmc.org/resources/vault.34315/) economy service, PlayerPoints, or ExcellentEconomy
+- Money trading optionally uses a [Vault](https://www.spigotmc.org/resources/vault.34315/) economy service, PlayerPoints, ExcellentEconomy, or MeowEco
 
 GoodsTrade does **not** currently claim Folia support.
 
@@ -130,7 +130,7 @@ Trade:
 
 - `Wait-Time` controls the final confirmation countdown in seconds and is limited to 0–64; 0 skips the countdown.
 - `Economy.Amounts` defines one to four button steps. Left click adds the step and right click subtracts it.
-- `Allow-Negative` lets an offer cross below zero; a negative offer means the other player must pay. The divider always shows each player's resulting payment obligation.
+- The shipped configuration sets `Allow-Negative` to `true`. A negative offer asks the other player to pay. Set it to `false` to keep offers at zero or above. The divider shows each player's resulting payment obligation.
 - Balance checks run on every amount change, on confirmation, and immediately before settlement. Changing money resets any existing confirmation so both players must review again.
 - `Shift-Right-Click` enables sneak-right-click to send a request.
 - `Shift-Right-Click-Accept` lets the recipient sneak-right-click the requester to accept. The two options are independent.
@@ -185,6 +185,8 @@ Trade:
 ```
 
 The shipped configuration disables the economy master switch. Once enabled, its default currency entry is Vault. Disabled or unavailable currencies have no buttons, including in test mode. Older files without `Currencies` retain their Vault provider and existing button amounts. Each entry has a unique local ID, a provider, and a display `Name`. ExcellentEconomy also requires the ID of an existing currency in `Currency`; duplicate the entry to add more currencies. Missing plugins or incompatible APIs disable only the affected entry.
+
+For MeowEco 26.11.0+, add one `Provider: meoweco` entry per `Currency` ID. Enabling it skips Vault entries backed by MeowEco. Payments honor starting fund restrictions and use the original receipt for refunds.
 
 The built-in `experience` provider trades whole Minecraft levels without another plugin. A payment of 5 levels changes level 30 to 25 and preserves the experience bar progress.
 

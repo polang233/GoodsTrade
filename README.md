@@ -33,13 +33,13 @@
 - **可视化界面**：箱子界面操作，也可蹲下右键发送请求；对方可再蹲下右键快捷回应
 - **确认机制**：双方确认后开始倒计时，期间可以取消并重新调整
 - **物品锁定**：确认后双方无法更改交易物品，防止受骗
-- **多货币交易**：支持 Vault、PlayerPoints、ExcellentEconomy 和经验等级，余额不足时无法报价或结算，改价会重置已有确认
+- **多货币交易**：支持 Vault、PlayerPoints、ExcellentEconomy、MeowEco 和经验等级，余额不足时无法报价或结算，改价会重置已有确认
 - **可配置**：等待时间、触发方式、距离和生效世界等
 
 ### 前置要求（可选）
 
 - [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/)
-- 货币交易可选接入 [Vault](https://www.spigotmc.org/resources/vault.34315/) 经济服务、PlayerPoints 或 ExcellentEconomy；未安装时仍可正常交易物品
+- 货币交易可选接入 [Vault](https://www.spigotmc.org/resources/vault.34315/) 经济服务、PlayerPoints、ExcellentEconomy 或 MeowEco；未安装时仍可正常交易物品
 
 ## 命令
 
@@ -135,7 +135,7 @@ Trade:
 
 ### 货币与经验等级交易
 
-支持 Vault、PlayerPoints、ExcellentEconomy 和原版经验等级，同一笔交易可含多种货币。左键金额按钮增加、右键减少；左键中央分隔板切换币种（需先取消确认）。各币种按双方支付差额分别结算，不换算、不互抵。改价会重置确认。
+支持 Vault、PlayerPoints、ExcellentEconomy、MeowEco 和原版经验等级，同一笔交易可含多种货币。左键金额按钮增加、右键减少；左键中央分隔板切换币种（需先取消确认）。各币种按双方支付差额分别结算，不换算、不互抵。改价会重置确认。
 
 ```yaml
 Trade:
@@ -167,11 +167,12 @@ Trade:
 ```
 
 - `Economy.Enable` 总开关，默认关闭；关闭后隐藏金额按钮，只交易物品。测试模式使用同一套可用币种。
-- `Currencies` 的键是币种 ID。`Provider` 支持 `vault`、`playerpoints`、`excellenteconomy`、`experience`；`Name` 是玩家看到的名称，可用 `&` 颜色。旧配置没有 `Currencies` 时继续用 Vault 和原有 `Amounts`。
-- ExcellentEconomy 的 `Currency` 填已有币种 ID。`experience` 用原版等级、只接受整数（例如支付 5 级后 30 级变为 25 级，经验条进度不变）。
+- `Currencies` 的键是 GoodsTrade 内的币种 ID。`Provider` 支持 `vault`、`playerpoints`、`excellenteconomy`、`meoweco`、`experience`。`Name` 是玩家看到的名称，可用 `&` 颜色。旧配置没有 `Currencies` 时继续用 Vault 和原有 `Amounts`。
+- ExcellentEconomy 和 MeowEco 的 `Currency` 填各自插件中已有的币种 ID。`experience` 用原版等级、只接受整数（例如支付 5 级后 30 级变为 25 级，经验条进度不变）。
+- MeowEco 专用适配需要 26.11.0+，每个币种单独配置一项。启用后，指向 MeowEco 的 Vault 条目会被跳过。扣款遵守赠金转账限制，失败按原凭据退款。
 - 每个币种可配 1–4 档正数 `Amounts`，省略则继承 `Economy.Amounts`。PlayerPoints 和整数币种不接受小数。
 - 缺少插件、币种不存在或 API 不兼容时跳过该项；所有币种都不可用时仍可交易物品。同一底层账户不要配两次。
-- `Allow-Negative: false` 时报价最低为 `0`；开启后负数表示要求对方支付同一币种。
+- 随包配置的 `Allow-Negative` 为 `true`，负数报价表示要求对方支付同一币种。设为 `false` 后，报价最低为 `0`。
 - 按钮外观在 `View.yml`：`currency-defaults.<Provider>` 改一类经济系统的默认样式，`currency-buttons.<币种ID>` 改单个币种。覆盖顺序为类型默认 → `button.Money` → 分档按钮 → 币种条目；后面只覆盖显式填写的字段。
 - `/gt reload` 会先取消进行中的交易并返还物品，再加载新币种配置。
 

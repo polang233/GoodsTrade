@@ -132,6 +132,40 @@ public class EconomyTradeServiceTest {
         assertEquals(new BigDecimal("110"), first.balances.get(target));
     }
 
+    @Test public void crossCurrencyRollbackReclaimsCreditBeforeRefundingOriginalReceipt() {
+        ReceiptAccount first = new ReceiptAccount();
+        ReceiptAccount second = new ReceiptAccount();
+        TradeSession session = session(first, second);
+        session.setSenderMoney(BigDecimal.TEN);
+        session.nextCurrency();
+        session.setTargetMoney(BigDecimal.TEN);
+        second.rejectDeposit = sender;
+
+        assertEquals(EconomyTradeService.Failure.TRANSACTION_FAILED, EconomyTradeService.settle(session).getFailure());
+        assertEquals(Arrays.asList(sender, target), first.debits);
+        assertEquals(Collections.singletonList(sender), first.refunds);
+        assertEquals(Collections.singletonList(target), second.refunds);
+        assertEquals(1, first.receipts.size());
+        assertTrue(first.receipts.keySet().iterator().next().endsWith("/reclaim"));
+        assertTrue(second.receipts.isEmpty());
+        for (Account account : Arrays.asList(first, second)) {
+            assertEquals(new BigDecimal("100"), account.balances.get(sender));
+            assertEquals(new BigDecimal("100"), account.balances.get(target));
+        }
+    }
+
+    @Test public void unknownCreditDoesNotRefundAndRiskDuplicatingMoney() {
+        ReceiptAccount account = new ReceiptAccount();
+        account.unknownDeposit = true;
+        TradeSession session = session(account);
+        session.setSenderMoney(BigDecimal.TEN);
+
+        assertEquals(EconomyTradeService.Failure.ROLLBACK_FAILED, EconomyTradeService.settle(session).getFailure());
+        assertTrue(account.refunds.isEmpty());
+        assertEquals(new BigDecimal("90"), account.balances.get(sender));
+        assertEquals(new BigDecimal("110"), account.balances.get(target));
+    }
+
     @Test public void testModeDoesNotReadOrWriteBalances() {
         Account account = new Account();
         TradeSession session = session(account);
@@ -254,5 +288,28 @@ public class EconomyTradeServiceTest {
         }
         @Override public String format(BigDecimal amount) { return amount.toPlainString(); }
         @Override public String getName() { return "test"; }
+    }
+
+    private static class ReceiptAccount extends Account {
+        final Map<String, Player> receipts = new HashMap<>();
+        final List<Player> debits = new ArrayList<>(), refunds = new ArrayList<>();
+        boolean unknownDeposit;
+
+        @Override public EconomyTransactionResult debit(Player player, BigDecimal amount, String reference) {
+            assertNull(receipts.put(reference, player));
+            debits.add(player);
+            return super.withdraw(player, amount);
+        }
+
+        @Override public EconomyTransactionResult refund(Player player, BigDecimal amount, String reference) {
+            assertSame(player, receipts.remove(reference));
+            refunds.add(player);
+            return super.deposit(player, amount);
+        }
+
+        @Override public EconomyTransactionResult deposit(Player player, BigDecimal amount) {
+            EconomyTransactionResult result = super.deposit(player, amount);
+            return unknownDeposit ? EconomyTransactionResult.unknown("lost response") : result;
+        }
     }
 }

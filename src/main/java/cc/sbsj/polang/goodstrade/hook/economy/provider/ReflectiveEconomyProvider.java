@@ -14,8 +14,12 @@ abstract class ReflectiveEconomyProvider implements EconomyProvider {
     protected final Object api;
 
     ReflectiveEconomyProvider(Plugin plugin) throws ReflectiveOperationException {
+        this(plugin, plugin.getClass().getMethod("getAPI").invoke(plugin));
+    }
+
+    ReflectiveEconomyProvider(Plugin plugin, Object api) {
         this.plugin = plugin;
-        this.api = plugin.getClass().getMethod("getAPI").invoke(plugin);
+        this.api = api;
         if (api == null) throw new IllegalStateException("API 尚未就绪");
     }
 

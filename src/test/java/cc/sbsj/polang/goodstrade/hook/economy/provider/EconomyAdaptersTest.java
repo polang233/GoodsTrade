@@ -94,6 +94,42 @@ public class EconomyAdaptersTest {
         new ExcellentEconomyProvider(plugin(new ExcellentApi(), true), "missing");
     }
 
+    @Test public void meowEcoUsesCurrencyPrecisionAndPlayerTradeReceipts() throws Exception {
+        MeowEcoApi api = new MeowEcoApi();
+        Plugin plugin = plugin(api, true);
+        MeowEcoEconomyProvider coins = new MeowEcoEconomyProvider(plugin, api, "coins");
+        MeowEcoEconomyProvider gems = new MeowEcoEconomyProvider(plugin, api, "gems");
+        BigDecimal fraction = new BigDecimal("0.5");
+        assertTrue(coins.supports(fraction));
+        assertFalse(gems.supports(fraction));
+        assertFalse(coins.supports(new BigDecimal("9007199254740992")));
+        assertFalse(coins.has(player, BigDecimal.TEN));
+        assertFalse(coins.debit(player, BigDecimal.TEN, "denied").isSuccess());
+        assertTrue(gems.has(player, BigDecimal.TEN));
+        assertTrue(gems.debit(player, BigDecimal.TEN, "gems-payment").isSuccess());
+        assertEquals(id, api.lastPlayer);
+        assertEquals("gems", api.lastCurrency);
+        assertTrue(api.playerTrade);
+        assertTrue(gems.refund(player, BigDecimal.TEN, "gems-payment").isSuccess());
+        assertEquals("gems-payment", api.lastReference);
+    }
+
+    @Test public void meowEcoChecksReceiptWhenDebitOrRefundResponseIsLost() throws Exception {
+        MeowEcoApi api = new MeowEcoApi();
+        MeowEcoEconomyProvider provider = new MeowEcoEconomyProvider(plugin(api, true), api, "gems");
+        api.loseResponse = true;
+        assertTrue(provider.debit(player, BigDecimal.TEN, "payment").isSuccess());
+        assertTrue(provider.refund(player, BigDecimal.TEN, "payment").isSuccess());
+        api.receiptsUnavailable = true;
+        assertTrue(provider.debit(player, BigDecimal.TEN, "unknown").isOutcomeUnknown());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void meowEcoUnknownCurrencyCannotHook() throws Exception {
+        MeowEcoApi api = new MeowEcoApi();
+        new MeowEcoEconomyProvider(plugin(api, true), api, "missing");
+    }
+
     public static class PointsApi {
         final Map<UUID, Integer> points = new HashMap<>();
         boolean reject;
@@ -122,5 +158,51 @@ public class EconomyAdaptersTest {
         public double getBalance(Player player, String id) { lastCurrency = id; return balance; }
         public boolean withdraw(Player player, String id, double amount) { lastCurrency = id; balance -= amount; return true; }
         public boolean deposit(Player player, String id, double amount) { lastCurrency = id; balance += amount; return true; }
+    }
+
+    public static class MeowEcoCurrency {
+        private final int decimals;
+        MeowEcoCurrency(int decimals) { this.decimals = decimals; }
+        public int getDecimalPlaces() { return decimals; }
+    }
+
+    public static class MeowEcoApi {
+        private final Map<String, String> receipts = new HashMap<>();
+        private UUID lastPlayer;
+        private String lastCurrency, lastReference;
+        private boolean playerTrade, loseResponse, receiptsUnavailable;
+
+        public MeowEcoCurrency getCurrency(String id) {
+            if (id.equals("coins")) return new MeowEcoCurrency(2);
+            if (id.equals("gems")) return new MeowEcoCurrency(0);
+            return null;
+        }
+
+        public double getTransferableBalance(UUID player, String id) { return id.equals("gems") ? 50 : 5; }
+
+        public boolean debitWithReceipt(UUID player, String id, double amount, String reference, boolean playerTrade) {
+            lastPlayer = player;
+            lastCurrency = id;
+            this.playerTrade = playerTrade;
+            if (playerTrade && amount > getTransferableBalance(player, id)) return false;
+            receipts.put(reference, "DEBITED");
+            if (loseResponse) throw new IllegalStateException("lost response");
+            return true;
+        }
+
+        public boolean refundReceipt(UUID player, String id, String reference) {
+            lastReference = reference;
+            if (!receipts.containsKey(reference)) return false;
+            receipts.put(reference, "REFUNDED");
+            if (loseResponse) throw new IllegalStateException("lost response");
+            return true;
+        }
+
+        public String getReceiptState(UUID player, String id, String reference) {
+            return receiptsUnavailable ? "UNAVAILABLE" : receipts.getOrDefault(reference, "MISSING");
+        }
+
+        public boolean withdrawForPlayerTrade(UUID player, String id, double amount) { return amount <= getTransferableBalance(player, id); }
+        public boolean deposit(UUID player, String id, double amount) { return true; }
     }
 }

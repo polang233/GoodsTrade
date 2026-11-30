@@ -3,6 +3,7 @@ package cc.sbsj.polang.goodstrade.hook.economy;
 import cc.sbsj.polang.goodstrade.GoodsTrade;
 import cc.sbsj.polang.goodstrade.hook.economy.provider.ExperienceEconomyProvider;
 import cc.sbsj.polang.goodstrade.hook.economy.provider.ExcellentEconomyProvider;
+import cc.sbsj.polang.goodstrade.hook.economy.provider.MeowEcoEconomyProvider;
 import cc.sbsj.polang.goodstrade.hook.economy.provider.PlayerPointsEconomyProvider;
 import cc.sbsj.polang.goodstrade.hook.economy.provider.VaultEconomyProvider;
 import org.bukkit.ChatColor;
@@ -30,15 +31,17 @@ public final class CurrencyRegistry {
             return Collections.emptyList();
         }
         if (section == null) {
-            add(plugin, currencies, "vault", "vault", "", "", GoodsTrade.config.getEconomyButtonAmounts());
+            add(plugin, currencies, "vault", "vault", "", "", GoodsTrade.config.getEconomyButtonAmounts(), false);
         } else {
+            boolean meowEcoConfigured = hasEnabledMeowEco(section);
             Set<String> accounts = new HashSet<>();
             for (String id : section.getKeys(false)) {
                 ConfigurationSection entry = section.getConfigurationSection(id);
                 if (entry == null || !entry.getBoolean("Enable", true)) continue;
                 String provider = entry.getString("Provider", "vault").toLowerCase(Locale.ROOT);
                 String currency = entry.getString("Currency", "");
-                String account = provider + ":" + (provider.equals("excellenteconomy") ? currency : "");
+                if (provider.equals("meoweco")) currency = currency.trim().toLowerCase(Locale.ROOT);
+                String account = provider + ":" + (provider.equals("excellenteconomy") || provider.equals("meoweco") ? currency : "");
                 if (!accounts.add(account)) {
                     plugin.getLogger().warning("重复的货币账户，已跳过: " + id);
                     continue;
@@ -57,14 +60,24 @@ public final class CurrencyRegistry {
                 }
                 String name = entry.getString("Name", id);
                 if (ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', name)).trim().isEmpty()) name = id;
-                add(plugin, currencies, id, provider, currency, name, amounts);
+                add(plugin, currencies, id, provider, currency, name, amounts, meowEcoConfigured);
             }
         }
         return Collections.unmodifiableList(currencies);
     }
 
+    private static boolean hasEnabledMeowEco(ConfigurationSection section) {
+        for (String id : section.getKeys(false)) {
+            ConfigurationSection entry = section.getConfigurationSection(id);
+            if (entry != null && entry.getBoolean("Enable", true)
+                    && "meoweco".equalsIgnoreCase(entry.getString("Provider"))) return true;
+        }
+        return false;
+    }
+
     private static void add(GoodsTrade plugin, List<TradeCurrency> currencies, String id,
-                            String type, String currencyId, String name, List<BigDecimal> amounts) {
+                            String type, String currencyId, String name, List<BigDecimal> amounts,
+                            boolean meowEcoConfigured) {
         try {
             EconomyProvider provider;
             switch (type) {
@@ -73,7 +86,7 @@ public final class CurrencyRegistry {
                     break;
                 case "vault":
                     require(plugin, "Vault");
-                    provider = VaultEconomyProvider.hook(plugin);
+                    provider = VaultEconomyProvider.hook(plugin, meowEcoConfigured);
                     if (provider == null) throw new IllegalStateException("Vault 未注册经济服务");
                     break;
                 case "playerpoints":
@@ -82,6 +95,10 @@ public final class CurrencyRegistry {
                 case "excellenteconomy":
                     if (currencyId.isEmpty()) throw new IllegalArgumentException("必须填写 Currency");
                     provider = new ExcellentEconomyProvider(require(plugin, "ExcellentEconomy"), currencyId);
+                    break;
+                case "meoweco":
+                    if (currencyId.isEmpty()) throw new IllegalArgumentException("必须填写 Currency");
+                    provider = new MeowEcoEconomyProvider(require(plugin, "MeowEco"), currencyId);
                     break;
                 default: throw new IllegalArgumentException("未知 Provider: " + type);
             }

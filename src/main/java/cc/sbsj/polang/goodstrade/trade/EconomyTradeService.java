@@ -8,6 +8,8 @@ import org.bukkit.entity.Player;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 public final class EconomyTradeService {
     private EconomyTradeService() { }
@@ -79,9 +81,8 @@ public final class EconomyTradeService {
                 // 后续币种失败时，按反序撤回已完成的转账。
                 for (int index = completed.size() - 1; index >= 0; index--) {
                     Transfer previous = completed.get(index);
-                    if (!previous.reverse().perform().isSuccess()) {
+                    if (!previous.rollback()) {
                         rollbackFailed = true;
-                        previous.log("跨币种回滚失败，需要人工核对");
                     }
                 }
                 return SettlementResult.failure(rollbackFailed ? Failure.ROLLBACK_FAILED : result.getFailure());
@@ -96,42 +97,53 @@ public final class EconomyTradeService {
         private final Player payer;
         private final Player receiver;
         private final BigDecimal amount;
+        private final EconomyProvider provider;
+        private final String reference = "goodstrade/" + UUID.randomUUID();
         private Transfer(TradeCurrency currency, Player payer, Player receiver, BigDecimal amount) {
             this.currency = currency;
             this.payer = payer;
             this.receiver = receiver;
             this.amount = amount;
+            this.provider = currency.getProvider();
         }
-        private Transfer reverse() { return new Transfer(currency, receiver, payer, amount); }
-        private EconomyTransactionResult change(Player player, boolean deposit) {
+        private EconomyTransactionResult change(Supplier<EconomyTransactionResult> operation) {
             try {
-                EconomyProvider provider = currency.getProvider();
                 if (!provider.isAvailable()) return EconomyTransactionResult.failure("提供者已停用");
-                EconomyTransactionResult result = deposit ? provider.deposit(player, amount) : provider.withdraw(player, amount);
+                EconomyTransactionResult result = operation.get();
                 return result == null ? EconomyTransactionResult.failure("空响应") : result;
             } catch (RuntimeException | LinkageError exception) {
                 return EconomyTransactionResult.failure(exception.toString());
             }
         }
         private SettlementResult perform() {
-            EconomyTransactionResult withdrawal = change(payer, false);
+            return perform(payer, receiver, reference, false);
+        }
+        private boolean rollback() {
+            return perform(receiver, payer, reference + "/reclaim", true).isSuccess();
+        }
+        private SettlementResult perform(Player from, Player to, String debitReference, boolean reversing) {
+            EconomyTransactionResult withdrawal = change(() -> provider.debit(from, amount, debitReference));
             if (!withdrawal.isSuccess()) {
-                log("扣款失败: " + withdrawal.getErrorMessage());
-                return SettlementResult.failure(Failure.TRANSACTION_FAILED);
+                log(debitReference, "扣款失败: " + withdrawal.getErrorMessage());
+                return SettlementResult.failure(withdrawal.isOutcomeUnknown() ? Failure.ROLLBACK_FAILED : Failure.TRANSACTION_FAILED);
             }
-            EconomyTransactionResult deposit = change(receiver, true);
-            if (deposit.isSuccess()) return SettlementResult.success();
-            log("入账失败: " + deposit.getErrorMessage());
-            EconomyTransactionResult refund = change(payer, true);
+            EconomyTransactionResult credit = reversing
+                    ? change(() -> provider.refund(to, amount, reference))
+                    : change(() -> provider.deposit(to, amount));
+            if (credit.isSuccess()) return SettlementResult.success();
+            log(debitReference, (reversing ? "回滚退款失败: " : "入账失败: ") + credit.getErrorMessage());
+            if (credit.isOutcomeUnknown()) return SettlementResult.failure(Failure.ROLLBACK_FAILED);
+            EconomyTransactionResult refund = change(() -> provider.refund(from, amount, debitReference));
             if (!refund.isSuccess()) {
-                log("退款失败，需要人工核对: " + refund.getErrorMessage());
+                log(debitReference, "退款失败，需要人工核对: " + refund.getErrorMessage());
                 return SettlementResult.failure(Failure.ROLLBACK_FAILED);
             }
             return SettlementResult.failure(Failure.TRANSACTION_FAILED);
         }
-        private void log(String message) {
-            logger().severe("货币=" + currency.getId() + ", 付款=" + payer.getUniqueId()
-                    + ", 收款=" + receiver.getUniqueId() + ", 金额=" + amount.toPlainString() + ", " + message);
+        private void log(String debitReference, String message) {
+            logger().severe("货币=" + currency.getId() + ", 提供者=" + provider.getClass().getSimpleName()
+                    + ", 付款=" + payer.getUniqueId() + ", 收款=" + receiver.getUniqueId()
+                    + ", 金额=" + amount.toPlainString() + ", 凭据=" + debitReference + ", " + message);
         }
     }
 

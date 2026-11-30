@@ -5,7 +5,7 @@ authors: [ polang ]
 description: 玩家间的物品、货币与经验等级交易
 website: https://space.bilibili.com/450460661
 api-version: '1.13'
-softdepend: [PlaceholderAPI, Vault, PlayerPoints, ExcellentEconomy]
+softdepend: [PlaceholderAPI, Vault, PlayerPoints, ExcellentEconomy, MeowEco]
 
 permissions:
   goodstrade.command.reload:

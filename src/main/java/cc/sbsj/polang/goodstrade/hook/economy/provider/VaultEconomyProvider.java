@@ -20,10 +20,13 @@ public final class VaultEconomyProvider implements EconomyProvider {
         this.owner = owner;
     }
 
-    public static VaultEconomyProvider hook(GoodsTrade plugin) {
+    public static VaultEconomyProvider hook(GoodsTrade plugin, boolean meowEcoConfigured) {
         RegisteredServiceProvider<Economy> registration = plugin.getServer()
                 .getServicesManager().getRegistration(Economy.class);
         if (registration == null || registration.getProvider() == null) return null;
+        if (meowEcoConfigured && "MeowEco".equalsIgnoreCase(registration.getPlugin().getName())) {
+            throw new IllegalStateException("Vault 指向 MeowEco，请用 meoweco 条目配置需要交易的币种");
+        }
         return new VaultEconomyProvider(registration.getProvider(), registration.getPlugin());
     }
 

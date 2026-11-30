@@ -64,6 +64,12 @@ Trade:
         Currency: tokens
         Name: "代币"
         Amounts: [1, 10, 100, 1000]
+      meoweco-coins:
+        Enable: false
+        # MeowEco 26.11.0+，每个币种配一项。
+        Provider: meoweco
+        Currency: coins
+        Name: "喵币"
 
   # 什么方式可以发起或回应交易
   Triggers:
