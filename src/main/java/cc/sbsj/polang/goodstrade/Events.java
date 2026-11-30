@@ -155,14 +155,16 @@ public class Events implements Listener {
     }
 
     private void handleShiftRightClickTrade(PlayerInteractEntityEvent event) {
+        if (!(event.getRightClicked() instanceof Player)) return;
+        Player targetPlayer = (Player) event.getRightClicked();
+        if (targetPlayer.hasMetadata("NPC")) return;
+
         if (!GoodsTrade.config.isEnabledShiftClick() && !GoodsTrade.config.isEnabledShiftClickAccept()) return;
         if (isOffHandInteract(event)) return;
-        if (!(event.getRightClicked() instanceof Player)) return;
 
         Player senderPlayer = event.getPlayer();
         if (!senderPlayer.isSneaking()) return;
 
-        Player targetPlayer = (Player) event.getRightClicked();
         if (senderPlayer.getUniqueId().equals(targetPlayer.getUniqueId())) return;
 
         UUID playerId = senderPlayer.getUniqueId();
