@@ -15,7 +15,7 @@ public final class VaultEconomyProvider implements EconomyProvider {
     private final Economy economy;
     private final org.bukkit.plugin.Plugin owner;
 
-    private VaultEconomyProvider(Economy economy, org.bukkit.plugin.Plugin owner) {
+    VaultEconomyProvider(Economy economy, org.bukkit.plugin.Plugin owner) {
         this.economy = economy;
         this.owner = owner;
     }
@@ -58,9 +58,10 @@ public final class VaultEconomyProvider implements EconomyProvider {
     }
 
     private EconomyTransactionResult convert(EconomyResponse response) {
-        if (response != null && response.transactionSuccess()) {
+        if (response == null || response.type == null) return EconomyTransactionResult.unknown("Vault 返回空响应或空状态");
+        if (response.transactionSuccess()) {
             return EconomyTransactionResult.success();
         }
-        return EconomyTransactionResult.failure(response == null ? "null response" : response.errorMessage);
+        return EconomyTransactionResult.failure(response.errorMessage);
     }
 }

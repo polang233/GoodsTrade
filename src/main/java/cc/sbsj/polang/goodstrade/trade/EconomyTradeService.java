@@ -109,10 +109,14 @@ public final class EconomyTradeService {
         private EconomyTransactionResult change(Supplier<EconomyTransactionResult> operation) {
             try {
                 if (!provider.isAvailable()) return EconomyTransactionResult.failure("提供者已停用");
-                EconomyTransactionResult result = operation.get();
-                return result == null ? EconomyTransactionResult.failure("空响应") : result;
             } catch (RuntimeException | LinkageError exception) {
-                return EconomyTransactionResult.failure(exception.toString());
+                return EconomyTransactionResult.failure("无法检查提供者状态: " + exception);
+            }
+            try {
+                EconomyTransactionResult result = operation.get();
+                return result == null ? EconomyTransactionResult.unknown("空响应") : result;
+            } catch (RuntimeException | LinkageError exception) {
+                return EconomyTransactionResult.unknown(exception.toString());
             }
         }
         private SettlementResult perform() {
