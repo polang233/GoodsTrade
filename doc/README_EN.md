@@ -286,7 +286,7 @@ If GoodsTrade fits your server, consider leaving a [⭐ GitHub Star](https://git
 
 ## License
 
-GoodsTrade is released under the [GNU General Public License v3.0](https://github.com/polang233/GoodsTrade/blob/master/LICENSE).
+GoodsTrade is released under the [Mozilla Public License 2.0](https://github.com/polang233/GoodsTrade/blob/master/LICENSE).
 
 ## Usage statistics
 
