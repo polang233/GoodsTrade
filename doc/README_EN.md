@@ -9,7 +9,7 @@ GoodsTrade is a lightweight, inventory-based trading plugin for Minecraft server
 </p>
 
 ![Version](https://img.shields.io/github/v/release/polang233/GoodsTrade?label=Version&color=2ea44f)
-![Minecraft](https://img.shields.io/badge/Minecraft-1.12--26.2-62b47a)
+![Minecraft](https://img.shields.io/badge/Minecraft-1.12--26.4.1-62b47a)
 ![Servers](https://img.shields.io/badge/servers-Bukkit%20%7C%20Spigot%20%7C%20Paper-f4a940)
 ![Java](https://img.shields.io/badge/Java-8%2B-e76f00)
 [![Powered by OrcaRouter](https://img.shields.io/badge/Powered_by-OrcaRouter-2563eb)](https://www.orcarouter.ai/ref/ref_1095590f527d3ae7ae2f)
@@ -31,7 +31,7 @@ GoodsTrade is a lightweight, inventory-based trading plugin for Minecraft server
 
 ## Requirements
 
-- Minecraft `1.12` through `26.2`
+- Minecraft `1.12` through `26.4.1`. On Paper 26.4 and 26.4.1, use the Lite JAR from 1.2.10 or later for updated NBT blacklist support.
 - Bukkit, Spigot, or Paper
 - Java 8 or newer
 - [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) is optional

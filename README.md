@@ -5,7 +5,7 @@
 [English](doc/README_EN.md) · [使用反馈](https://github.com/polang233/GoodsTrade/issues)
 
 ![Version](https://img.shields.io/github/v/release/polang233/GoodsTrade?label=Version&color=2ea44f)
-![Minecraft](https://img.shields.io/badge/Minecraft-1.12--26.2-62b47a)
+![Minecraft](https://img.shields.io/badge/Minecraft-1.12--26.4.1-62b47a)
 ![Servers](https://img.shields.io/badge/servers-Bukkit%20%7C%20Spigot%20%7C%20Paper-f4a940)
 ![Java](https://img.shields.io/badge/Java-8%2B-e76f00)
 [![Powered by OrcaRouter](https://img.shields.io/badge/Powered_by-OrcaRouter-2563eb)](https://www.orcarouter.ai/ref/ref_1095590f527d3ae7ae2f)
@@ -15,6 +15,8 @@
 [![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/polang233/GoodsTrade/releases)
 [![Modrinth](https://img.shields.io/badge/Modrinth-Download-1BD96A?style=for-the-badge&logo=modrinth&logoColor=white)](https://modrinth.com/plugin/goodstrade)
 [![MineBBS](https://img.shields.io/badge/MineBBS-Download-2196F3?style=for-the-badge)](https://www.minebbs.com/resources/goodstrade.15705/)
+
+使用 Paper 26.4 或 26.4.1 时，请安装 1.2.10 或更新的 Lite JAR，并使用服务端要求的 Java 版本。已在这两个版本上验证带自定义标签的物品能命中交易黑名单。
 
 ## 交易界面
 
