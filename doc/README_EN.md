@@ -31,7 +31,7 @@ GoodsTrade is a lightweight, inventory-based trading plugin for Minecraft server
 
 ## Requirements
 
-- Minecraft `1.12` through `26.4.1`. On Paper 26.4 and 26.4.1, use the Lite JAR from 1.2.10 or later for updated NBT blacklist support.
+- Minecraft `1.12` through `26.4.1`.
 - Bukkit, Spigot, or Paper
 - Java 8 or newer
 - [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) is optional
@@ -283,10 +283,6 @@ It returns `true` when the player accepts trade requests and `false` when reques
 - QQ group: `620224543`
 
 If GoodsTrade fits your server, consider leaving a [⭐ GitHub Star](https://github.com/polang233/GoodsTrade).
-
-## License
-
-GoodsTrade is released under the [Mozilla Public License 2.0](https://github.com/polang233/GoodsTrade/blob/master/LICENSE).
 
 ## Usage statistics
 

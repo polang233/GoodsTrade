@@ -16,8 +16,6 @@
 [![Modrinth](https://img.shields.io/badge/Modrinth-Download-1BD96A?style=for-the-badge&logo=modrinth&logoColor=white)](https://modrinth.com/plugin/goodstrade)
 [![MineBBS](https://img.shields.io/badge/MineBBS-Download-2196F3?style=for-the-badge)](https://www.minebbs.com/resources/goodstrade.15705/)
 
-使用 Paper 26.4 或 26.4.1 时，请安装 1.2.10 或更新的 Lite JAR，并使用服务端要求的 Java 版本。已在这两个版本上验证带自定义标签的物品能命中交易黑名单。
-
 ## 交易界面
 
 ![双方确认与交易倒计时](img/QQ20260315-190201-HD.gif)
